@@ -5,6 +5,7 @@ import { db } from '../../../lib/db';
 import { formatDateTime, formatDate, weddingPublicUrl } from '../../../lib/format';
 import type { Wedding } from '../../../types/database';
 import WeddingMediaPanel from '../../../components/WeddingMediaPanel';
+import { AdminPageSkeleton } from '../../../components/Skeleton';
 
 const LINK_EXPIRY_DAYS = 14;
 
@@ -40,7 +41,7 @@ export default function WeddingDetail() {
     };
   }, [id]);
 
-  if (loading) return <p className="text-ink-secondary">Chargement…</p>;
+  if (loading) return <AdminPageSkeleton />;
   if (error) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>;
   if (!wedding) return <p className="text-ink-secondary">Événement introuvable.</p>;
 

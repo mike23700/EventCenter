@@ -13,6 +13,7 @@ import { gradientCss, readSectionStyle, SectionBackgroundContext, SectionPattern
 import { PATTERN_STYLE } from './shell';
 import { useContext } from 'react';
 import { eventKind } from '../../../lib/eventKinds';
+import { ShimmerImage } from '../../../components/Skeleton';
 
 /**
  * Section « cover » : couverture du site.
@@ -41,6 +42,9 @@ function coverCorners(c: Parameters<typeof decorAt>[0]) {
   const slots = decorAt(c, 'cover');
   return { slots, top: Object.keys(slots).length > 0 };
 }
+
+/** Cadre de la photo plein écran (style en ligne : prime sur le cadre du shimmer). */
+const HERO_WRAP = { position: 'absolute', inset: 0 } as const;
 
 function scrollToSection(type: string) {
   document.getElementById(`section-${type}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -96,9 +100,10 @@ export default function Cover({ content, wedding, accent, tpl, events = [] }: Co
   const media = showVideo && video ? (
     <video className="absolute inset-0 h-full w-full object-cover" src={storageUrl('covers', video) ?? video} autoPlay muted loop playsInline />
   ) : coverImage ? (
-    <img src={storageUrl('covers', coverImage) ?? coverImage} alt="" className="absolute inset-0 h-full w-full object-cover" />
+    // Photo de couverture : chargée en priorité (première image vue), shimmer en attendant.
+    <ShimmerImage src={storageUrl('covers', coverImage) ?? coverImage} alt="" loading="eager" wrapperStyle={HERO_WRAP} className="h-full w-full object-cover" />
   ) : blockImage ? (
-    <img src={blockImage} alt="" className="absolute inset-0 h-full w-full object-cover" />
+    <ShimmerImage src={blockImage} alt="" loading="eager" wrapperStyle={HERO_WRAP} className="h-full w-full object-cover" />
   ) : null;
 
   return (

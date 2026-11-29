@@ -49,3 +49,27 @@
     @apply badge bg-paper-cream text-ink-secondary;
   }
 }
+/* ------------------------------------------------------------------ */
+/* Shimmer : reflet animé à la place d'un contenu en cours de chargement */
+/* (composants dans src/components/Skeleton.tsx).                       */
+/* ------------------------------------------------------------------ */
+.etan-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--shimmer-base, rgba(120, 100, 70, 0.12));
+}
+.etan-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, var(--shimmer-light, rgba(255, 255, 255, 0.55)) 50%, transparent 100%);
+  animation: etanShimmer 1.4s ease-in-out infinite;
+}
+@keyframes etanShimmer { to { transform: translateX(100%); } }
+/* Image qui apparaît en fondu une fois chargée (ShimmerImage). */
+.etan-img-fade { transition: opacity .45s ease; }
+@media (prefers-reduced-motion: reduce) {
+  .etan-shimmer::after { animation: none; }
+  .etan-img-fade { transition: none; }
+}

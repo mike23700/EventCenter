@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Image as ImageIcon } from 'lucide-react';
 import { db } from '../../lib/db';
@@ -10,6 +10,8 @@ import { weddingTemplate } from '../../lib/themeLook';
 import Lightbox from './Lightbox';
 import GalleryView, { readGalleryLayout } from './GalleryLayouts';
 import { asRecord, str } from './sections/types';
+import { useCachedQuery } from '../../lib/swrCache';
+import { PublicPageSkeleton } from '../../components/Skeleton';
 
 /**
  * Galerie publique dédiée : /w/:slug/galerie.
@@ -20,37 +22,30 @@ import { asRecord, str } from './sections/types';
  */
 export default function GalleryPage() {
   const { wedding, loading: weddingLoading } = useWeddingBySlug();
-  const [items, setItems] = useState<Media[]>([]);
-  const [loading, setLoading] = useState(true);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const [gallerySection, setGallerySection] = useState<Record<string, unknown>>({});
-  const [reloadKey, setReloadKey] = useState(0);
-
-  useEffect(() => {
-    if (!wedding) return;
-    let active = true;
-    (async () => {
-      const [{ data }, { data: secs }] = await Promise.all([
+  // Médias publiés + réglages de la section Galerie (titre, disposition,
+  // publication immédiate) : copie de la dernière visite, puis rafraîchie.
+  const gallery = useCachedQuery<{ items: Media[]; section: Record<string, unknown> }>(
+    wedding ? `gallery:${wedding.id}` : null,
+    async () => {
+      const [media, secs] = await Promise.all([
         db
           .from('media')
           .select('*')
-          .eq('wedding_id', wedding.id)
+          .eq('wedding_id', wedding!.id)
           .eq('status', 'published')
           .order('created_at', { ascending: false }),
-        // Réglages de la section Galerie : titre, disposition, publication immédiate.
-        db.from<Section>('sections').select('*').eq('wedding_id', wedding.id).eq('type', 'gallery'),
+        db.from<Section>('sections').select('*').eq('wedding_id', wedding!.id).eq('type', 'gallery'),
       ]);
-      if (!active) return;
-      setItems((data ?? []) as Media[]);
-      setGallerySection(asRecord((secs ?? [])[0]?.content));
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [wedding, reloadKey]);
+      if (media.error || secs.error) throw new Error((media.error ?? secs.error)!.message);
+      return { items: (media.data ?? []) as Media[], section: asRecord((secs.data ?? [])[0]?.content) };
+    },
+  );
+  const items = gallery.data?.items ?? [];
+  const gallerySection = gallery.data?.section ?? {};
+  const loading = gallery.loading;
 
-  if (weddingLoading || (wedding && loading)) return <p className="p-8 text-center text-ink-secondary">Chargement…</p>;
+  if (weddingLoading || (wedding && loading)) return <PublicPageSkeleton />;
 
   if (!wedding) {
     return (
@@ -97,7 +92,7 @@ export default function GalleryPage() {
             weddingSlug={wedding.slug}
             accent={accent}
             autoPublish={autoPublish}
-            onSent={() => autoPublish && setReloadKey((k) => k + 1)}
+            onSent={() => autoPublish && gallery.refresh()}
           />
         </div>
 

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate, Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../../lib/auth-context';
 import AdminShell from './AdminShell';
+import { ShellSkeleton } from '../../components/Skeleton';
 
 const SUPER_ADMIN_ROLE = 'super_admin';
 
@@ -38,9 +39,7 @@ export default function AdminLayout() {
 
   if (!loaded) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper-warm text-ink-secondary">
-        Chargement…
-      </div>
+      <ShellSkeleton />
     );
   }
 

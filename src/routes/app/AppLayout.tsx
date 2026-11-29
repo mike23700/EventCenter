@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { useAuth } from '../../lib/auth-context';
+import { ShellSkeleton } from '../../components/Skeleton';
 
 /** Layout du panel client (mariés). Garde d'authentification simple. */
 export default function AppLayout() {
@@ -26,9 +27,7 @@ export default function AppLayout() {
 
   if (!loaded) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper-warm text-ink-secondary">
-        Chargement…
-      </div>
+      <ShellSkeleton />
     );
   }
 

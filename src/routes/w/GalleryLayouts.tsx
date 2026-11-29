@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
 import type { Media } from '../../types/database';
 import type { TemplateDef } from '../../lib/templates';
 import { mediaUrl } from '../../lib/media';
+import { ShimmerImage } from '../../components/Skeleton';
 
 /**
  * Dispositions de la galerie (réglage « Disposition » de la section Galerie),
@@ -63,7 +64,17 @@ function Thumb({ m, fit = 'cover', natural = false }: { m: Media; fit?: 'cover' 
       </>
     );
   }
-  return <img loading="lazy" decoding="async" src={src} alt="" draggable={false} className={`${cls} transition duration-500 group-hover:scale-[1.03]`} />;
+  // Shimmer dans le cadre tant que la photo se charge, puis fondu.
+  return (
+    <ShimmerImage
+      src={src}
+      alt=""
+      draggable={false}
+      wrapperClassName={natural ? 'w-full' : 'h-full w-full'}
+      placeholderHeight={natural ? '9rem' : undefined}
+      className={`${cls} transition duration-500 group-hover:scale-[1.03]`}
+    />
+  );
 }
 
 function Grid({ items, tpl, onOpen }: Props) {

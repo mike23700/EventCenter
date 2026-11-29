@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Heart, Users, CalendarClock, ArrowRight } from 'lucide-react';
 import { db } from '../../lib/db';
 import type { Wedding } from '../../types/database';
+import { ListSkeleton } from '../../components/Skeleton';
 
 export default function AdminDashboard() {
   const [weddings, setWeddings] = useState<Wedding[]>([]);
@@ -76,7 +77,7 @@ export default function AdminDashboard() {
 
       <div className="card">
         <h2 className="mb-4 font-semibold text-ink">Derniers événements</h2>
-        {loading && <p className="text-sm text-ink-secondary">Chargement…</p>}
+        {loading && <ListSkeleton />}
         {error && <p className="text-sm text-red-600">{error}</p>}
         {!loading && !error && weddings.length === 0 && (
           <p className="text-sm text-ink-secondary">

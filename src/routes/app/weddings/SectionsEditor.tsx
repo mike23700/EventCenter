@@ -8,6 +8,7 @@ import SectionContentEditor from './SectionContentEditor';
 import SectionStyleEditor from './SectionStyleEditor';
 import TextStylesEditor from './TextStylesEditor';
 import { readSectionAnim, SCROLL_ANIMS } from '../../../lib/scrollAnimations';
+import { AdminPageSkeleton } from '../../../components/Skeleton';
 
 const SECTION_LABELS: Record<string, string> = {
   cover: 'Photo de couverture',
@@ -75,7 +76,7 @@ export default function SectionsEditor() {
     };
   }, [wedding]);
 
-  if (loading) return <p className="text-ink-secondary">Chargement…</p>;
+  if (loading) return <AdminPageSkeleton />;
   if (error) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>;
 
   async function toggleSection(section: Section) {

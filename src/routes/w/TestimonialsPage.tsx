@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, MessageCircleHeart } from 'lucide-react';
 import { db } from '../../lib/db';
@@ -10,6 +9,8 @@ import { weddingTemplate } from '../../lib/themeLook';
 import { readTextStyles, textStyleCss, textStyleFontHrefs, TextStyleContext } from '../../lib/textStyles';
 import TestimonialSlides from './TestimonialSlides';
 import { eventKind } from '../../lib/eventKinds';
+import { useCachedQuery } from '../../lib/swrCache';
+import { PublicPageSkeleton } from '../../components/Skeleton';
 
 /**
  * Page dédiée : tous les témoignages validés en diaporama horizontal
@@ -19,53 +20,36 @@ import { eventKind } from '../../lib/eventKinds';
  */
 export default function TestimonialsPage() {
   const { wedding, loading: weddingLoading } = useWeddingBySlug();
-  const [items, setItems] = useState<Testimonial[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [reloadKey, setReloadKey] = useState(0);
-  // réglages de la section Livre d'or (titre, intro, publication immédiate)
-  const [section, setSection] = useState<Record<string, unknown>>({});
-
-  useEffect(() => {
-    if (!wedding) return;
-    let active = true;
-    (async () => {
-      const { data } = await db
-        .from('sections')
-        .select('content')
-        .eq('wedding_id', wedding.id)
-        .eq('type', 'testimonials')
-        .limit(1);
-      const c = (data as { content: unknown }[] | null)?.[0]?.content;
-      if (active && c && typeof c === 'object' && !Array.isArray(c)) setSection(c as Record<string, unknown>);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [wedding]);
+  // Messages publiés + réglages de la section (titre, intro, publication
+  // immédiate) : copie de la dernière visite, puis rafraîchie.
+  const book = useCachedQuery<{ items: Testimonial[]; section: Record<string, unknown> }>(
+    wedding ? `guestbook:${wedding.id}` : null,
+    async () => {
+      const [msgs, secs] = await Promise.all([
+        db
+          .from('testimonials')
+          .select('*')
+          .eq('wedding_id', wedding!.id)
+          .eq('status', 'published')
+          .order('created_at', { ascending: false }),
+        db.from('sections').select('content').eq('wedding_id', wedding!.id).eq('type', 'testimonials').limit(1),
+      ]);
+      if (msgs.error || secs.error) throw new Error((msgs.error ?? secs.error)!.message);
+      const c = (secs.data as { content: unknown }[] | null)?.[0]?.content;
+      return {
+        items: (msgs.data ?? []) as Testimonial[],
+        section: c && typeof c === 'object' && !Array.isArray(c) ? (c as Record<string, unknown>) : {},
+      };
+    },
+  );
+  const items = book.data?.items ?? [];
+  const section = book.data?.section ?? {};
+  const loading = book.loading;
   const autoPublish = section['auto_publish'] === true || section['auto_publish'] === 'true';
   const title = typeof section['title'] === 'string' && section['title'].trim() ? section['title'] : 'Témoignages';
   const intro = typeof section['intro'] === 'string' && section['intro'].trim() ? section['intro'] : `Laissez un petit mot ${eventKind(wedding?.event_type).hostsTo}.`;
 
-  useEffect(() => {
-    if (!wedding) return;
-    let active = true;
-    (async () => {
-      const { data } = await db
-        .from('testimonials')
-        .select('*')
-        .eq('wedding_id', wedding.id)
-        .eq('status', 'published')
-        .order('created_at', { ascending: false });
-      if (!active) return;
-      setItems((data ?? []) as Testimonial[]);
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [wedding, reloadKey]);
-
-  if (weddingLoading || (wedding && loading)) return <p className="p-8 text-center text-ink-secondary">Chargement…</p>;
+  if (weddingLoading || (wedding && loading)) return <PublicPageSkeleton grid={false} />;
 
   if (!wedding) {
     return (
@@ -114,7 +98,7 @@ export default function TestimonialsPage() {
             accent={accent}
             tpl={tpl}
             autoPublish={autoPublish}
-            onSent={() => autoPublish && setReloadKey((k) => k + 1)}
+            onSent={() => autoPublish && book.refresh()}
           />
         </div>
 

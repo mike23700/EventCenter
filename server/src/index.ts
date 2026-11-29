@@ -66,7 +66,9 @@ app.get('/i/:code', shortLinkLimit, shortLinkHandler);
 // pour le développement local. Noms de fichiers uniques → cache long.
 const uploadsDir = path.resolve(__dirname, '..', process.env.UPLOADS_DIR ?? '../public/uploads');
 app.use('/uploads', express.static(uploadsDir, {
-  maxAge: '30d',
+  // Nom unique par envoi (horodatage + aléatoire) : le fichier ne change
+  // jamais, le navigateur le garde un an sans le redemander.
+  maxAge: '365d',
   immutable: true,
   index: false,
   dotfiles: 'deny',
@@ -84,6 +86,8 @@ if (fs.existsSync(frontendDist)) {
   const indexHtml = path.join(frontendDist, 'index.html');
   // Fichiers à empreinte (assets/*.js|css) : cache d'un an, immuables.
   app.use('/assets', express.static(path.join(frontendDist, 'assets'), { maxAge: '365d', immutable: true, index: false }));
+  // Musiques proposées (Thème) : fichiers fixes, gros (2 à 4 Mo) → 30 jours.
+  app.use('/music', express.static(path.join(frontendDist, 'music'), { maxAge: '30d', index: false }));
   // Polices, logos, favicon : une semaine.
   app.use(express.static(frontendDist, { index: false, maxAge: '7d' }));
   // Site public d'un mariage : index.html enrichi des balises d'aperçu

@@ -4,6 +4,7 @@ import { Heart, Plus, ExternalLink, Pencil } from 'lucide-react';
 import { db } from '../../../lib/db';
 import type { Wedding } from '../../../types/database';
 import { formatDate } from '../../../lib/format';
+import { ListSkeleton } from '../../../components/Skeleton';
 
 export default function WeddingsList() {
   const [weddings, setWeddings] = useState<Wedding[]>([]);
@@ -41,7 +42,7 @@ export default function WeddingsList() {
       </div>
 
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
-{loading && <p className="text-sm text-ink-secondary">Chargement…</p>}
+{loading && <ListSkeleton />}
 
       {!loading && !error && weddings.length === 0 && (
         <div className="card text-center">

@@ -6,6 +6,7 @@ import { db } from '../../../lib/db';
 import { useAuth } from '../../../lib/auth-context';
 import { weddingPublicUrl } from '../../../lib/format';
 import type { ShareLink, Wedding, WeddingEvent } from '../../../types/database';
+import { AdminPageSkeleton } from '../../../components/Skeleton';
 import {
   buildShareMessage,
   coupleLabel,
@@ -171,7 +172,7 @@ export default function ShareLinksEditor() {
     else setLinks((prev) => prev.filter((x) => x.id !== l.id));
   }
 
-  if (loading) return <p className="text-ink-secondary">Chargement…</p>;
+  if (loading) return <AdminPageSkeleton />;
 
   return (
     <div className="space-y-6">

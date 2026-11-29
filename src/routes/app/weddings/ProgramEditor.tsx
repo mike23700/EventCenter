@@ -8,6 +8,7 @@ import MediaUploader from '../../../components/MediaUploader';
 import SuccessModal from '../../../components/SuccessModal';
 import { storageUrl } from '../../../lib/media';
 import { programStepImageHint } from '../../../lib/imageHints';
+import { AdminPageSkeleton } from '../../../components/Skeleton';
 
 interface Draft {
   id?: string;
@@ -69,7 +70,7 @@ export default function ProgramEditor() {
     };
   }, [wedding]);
 
-  if (loading) return <p className="text-ink-secondary">Chargement…</p>;
+  if (loading) return <AdminPageSkeleton />;
   if (error) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>;
 
   const topLevel = events.filter((e) => !e.parent_id);

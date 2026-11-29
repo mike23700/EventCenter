@@ -123,10 +123,46 @@ export type UploadOpts = {
  * Retourne le chemin complet (`dossier/nom.ext`) une fois le fichier déposé,
  * prêt à être stocké dans un champ texte / du JSON.
  */
+/** Au-delà de cette taille, une photo JPEG est réduite avant l'envoi. */
+const COMPRESS_FROM_BYTES = 600 * 1024;
+const MAX_SIDE = 2048;
+
+/**
+ * Réduit une photo JPEG avant l'envoi (téléphones : 3 à 8 Mo → environ 300 à
+ * 600 Ko) : plus grand côté 2048 px, qualité 85 %. Les pages s'affichent bien
+ * plus vite, et les métadonnées (dont la position GPS) disparaissent.
+ * GIF, PNG (transparence), WebP, vidéos et sons ne sont jamais touchés.
+ * En cas d'échec (navigateur ancien…), le fichier d'origine est envoyé.
+ */
+export async function compressPhoto(file: File): Promise<File> {
+  if (file.type !== 'image/jpeg' || file.size < COMPRESS_FROM_BYTES) return file;
+  if (typeof createImageBitmap !== 'function') return file;
+  try {
+    // « from-image » : la photo garde le bon sens (orientation EXIF du téléphone).
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const w = Math.round(bitmap.width * scale);
+    const h = Math.round(bitmap.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close?.();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg', lastModified: file.lastModified });
+  } catch {
+    return file;
+  }
+}
+
 export async function uploadFile(
   file: File,
   { bucket, folder, onProgress }: UploadOpts,
 ): Promise<string> {
+  file = await compressPhoto(file);
   const form = new FormData();
   form.set('bucket', bucket);
   form.set('folder', folder ? folder.replace(/^\/+|\/+$/g, '') : 'uploads');

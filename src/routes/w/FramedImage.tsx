@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { FrameConfig } from '../../lib/frames';
 import type { TemplateDef } from '../../lib/templates';
+import { ShimmerImage } from '../../components/Skeleton';
 
 /** Cœur (viewBox 100 × 90) : masque de la photo et liseré. */
 const HEART_PATH = 'M50 88 C20 66 0 48 0 26 C0 10 12 0 27 0 C38 0 46 6 50 14 C54 6 62 0 73 0 C88 0 100 10 100 26 C100 48 80 66 50 88 Z';
@@ -102,7 +103,7 @@ export default function FramedImage({
           // Courte vidéo utilisée comme image animée : en boucle, sans son.
           <video src={src} autoPlay muted loop playsInline preload="metadata" aria-label={alt || undefined} style={img} />
         ) : (
-          <img src={src} alt={alt} loading="lazy" decoding="async" style={img} />
+          <ShimmerImage src={src} alt={alt} style={img} wrapperStyle={{ height: aspect ? '100%' : undefined }} placeholderHeight={aspect ? undefined : '8rem'} />
         )}
         {overlay}
       </div>

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { WeddingEvent, Section } from '../../types/database';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCachedQuery } from '../../lib/swrCache';
 import { db } from '../../lib/db';
 import { useWeddingBySlug } from './useWeddingBySlug';
 import WeddingThemeShell from './WeddingThemeShell';
@@ -18,6 +19,7 @@ import { weddingTemplate } from '../../lib/themeLook';
 import { formatDate } from '../../lib/format';
 import { coupleInitials, coupleLabel } from '../../lib/invitation';
 import { readScrollAnim, SCROLL_ANIM_CSS, useScrollAnimations } from '../../lib/scrollAnimations';
+import { SiteSkeleton } from '../../components/Skeleton';
 
 const WELCOME_SEEN_KEY = 'etan_welcome_seen:';
 
@@ -37,35 +39,30 @@ function showSplashActive(showSplash: boolean, wedding: { splash_media_url: stri
  */
 export default function WeddingPublic() {
   const { wedding, loading: weddingLoading } = useWeddingBySlug();
-  const [events, setEvents] = useState<WeddingEvent[]>([]);
-  const [sections, setSections] = useState<Section[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Étapes et sections : copie de la dernière visite tout de suite, puis rafraîchie.
+  const content = useCachedQuery<{ events: WeddingEvent[]; sections: Section[] }>(
+    wedding ? `site:${wedding.id}` : null,
+    async () => {
+      const [evs, secs] = await Promise.all([
+        db.from('wedding_events').select('*').eq('wedding_id', wedding!.id).order('position'),
+        db.from<Section>('sections').select('*').eq('wedding_id', wedding!.id).order('position'),
+      ]);
+      if (evs.error || secs.error) throw new Error((evs.error ?? secs.error)!.message);
+      return {
+        events: (evs.data ?? []) as WeddingEvent[],
+        sections: ((secs.data ?? []) as Section[]).filter((x) => x.enabled).sort((a, b) => a.position - b.position),
+      };
+    },
+  );
+  const events = useMemo(() => content.data?.events ?? [], [content.data]);
+  const sections = useMemo(() => content.data?.sections ?? [], [content.data]);
+  const loading = content.loading;
   const [showSplash, setShowSplash] = useState(true);
   const [envelopeDone, setEnvelopeDone] = useState(false);
   const [welcomeClosed, setWelcomeClosed] = useState(false);
   const invited = useInvitedGuest(wedding?.id);
   const share = useShareLink(wedding?.id);
   const closeEnvelope = useCallback(() => setEnvelopeDone(true), []);
-
-  useEffect(() => {
-    if (!wedding) return;
-    let active = true;
-    (async () => {
-      const [{ data: evs }, { data: secs }] = await Promise.all([
-        db.from('wedding_events').select('*').eq('wedding_id', wedding.id).order('position'),
-        db.from<Section>('sections').select('*').eq('wedding_id', wedding.id).order('position'),
-      ]);
-      if (!active) return;
-      setEvents(evs ?? []);
-      setSections((secs ?? [])
-        .filter((s) => s.enabled)
-        .sort((a, b) => a.position - b.position));
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [wedding]);
 
   // Programme montré, par ordre de priorité :
   //  1. invité arrivé par SON lien personnel (?i=) : ses étapes ;
@@ -109,7 +106,7 @@ export default function WeddingPublic() {
     if (wedding) document.title = `${coupleLabel(wedding)} — Invitation`;
   }, [wedding]);
 
-  if (weddingLoading || (wedding && (loading || invited.loading || share.loading))) return <p className="p-8 text-center text-ink-secondary">Chargement…</p>;
+  if (weddingLoading || (wedding && (loading || invited.loading || share.loading))) return <SiteSkeleton />;
 
   if (!wedding) {
     return (

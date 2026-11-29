@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { db } from '../../lib/db';
+import { useCachedQuery } from '../../lib/swrCache';
 import type { Wedding } from '../../types/database';
 import { TEMPLATE_DEFS } from '../../lib/templates';
 
@@ -30,26 +31,18 @@ export function useWeddingBySlug(): { wedding: Wedding | null; loading: boolean 
   const { slug } = useParams();
   const [params] = useSearchParams();
   const previewTemplate = params.get(TEMPLATE_PREVIEW_PARAM);
-  const [wedding, setWedding] = useState<Wedding | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (!slug) return;
-    let active = true;
-    (async () => {
-      const { data, error } = await db.from('weddings').select('*').eq('slug', slug).maybeSingle();
-      if (!active) return;
-      // Une erreur technique (droits DB, réseau…) ne doit pas se confondre
-      // silencieusement avec "mariage inactif / hors période" : elle reste
-      // visible en console pour le diagnostic.
-      if (error) console.error('[useWeddingBySlug]', error.message);
-      setWedding(data ? withTemplatePreview(data, previewTemplate) : data);
-      setLoading(false);
-    })();
-    return () => {
-      active = false;
-    };
-  }, [slug, previewTemplate]);
-
+  // Copie de la dernière visite affichée tout de suite, puis rafraîchie (lib/swrCache).
+  const { data, loading } = useCachedQuery<Wedding | null>(slug ? `wedding:${slug}` : null, async () => {
+    const { data, error } = await db.from('weddings').select('*').eq('slug', slug!).maybeSingle();
+    // Une erreur technique (droits DB, réseau…) ne doit pas se confondre
+    // silencieusement avec "mariage inactif / hors période" : elle reste
+    // visible en console, et la copie en cache est conservée.
+    if (error) {
+      console.error('[useWeddingBySlug]', error.message);
+      throw new Error(error.message);
+    }
+    return (data as Wedding | null) ?? null;
+  });
+  const wedding = useMemo(() => (data ? withTemplatePreview(data, previewTemplate) : null), [data, previewTemplate]);
   return { wedding, loading };
 }

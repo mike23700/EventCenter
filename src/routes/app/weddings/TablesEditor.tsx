@@ -4,6 +4,7 @@ import { useOutletContext } from 'react-router-dom';
 import { Plus, Trash2, X, Users2, CheckCircle2 } from 'lucide-react';
 import { db } from '../../../lib/db';
 import type { Wedding, WeddingEvent, Guest, TablePlan, TableAssignment } from '../../../types/database';
+import { AdminPageSkeleton } from '../../../components/Skeleton';
 
 const GENERAL = '__general__';
 const CAPACITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -68,7 +69,7 @@ export default function TablesEditor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wedding]);
 
-  if (loading) return <p className="text-ink-secondary">Chargement…</p>;
+  if (loading) return <AdminPageSkeleton />;
 
   const isGeneralView = part === GENERAL;
   const selectedEventId = isGeneralView ? null : part;

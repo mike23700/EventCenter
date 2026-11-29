@@ -9,6 +9,7 @@ import { logoImageHint, splashMediaHint } from '../../../lib/imageHints';
 import { validateSplashFile, uploadFile, storageUrl } from '../../../lib/media';
 import type { Wedding, Database } from '../../../types/database';
 import MediaUploader from '../../../components/MediaUploader';
+import { AdminPageSkeleton } from '../../../components/Skeleton';
 
 /**
  * Crée le compte client via `POST /api/admin/clients` (le super-admin est
@@ -192,7 +193,7 @@ export default function WeddingForm() {
   }
 
   if (loading) {
-    return <p className="text-ink-secondary">Chargement…</p>;
+    return <AdminPageSkeleton rows={6} />;
   }
 
   const kind = eventKind(eventType);

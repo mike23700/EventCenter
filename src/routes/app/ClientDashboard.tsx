@@ -4,6 +4,7 @@ import { Heart, ArrowRight } from 'lucide-react';
 import { db } from '../../lib/db';
 import { useAuth } from '../../lib/auth-context';
 import type { Wedding } from '../../types/database';
+import { AdminPageSkeleton } from '../../components/Skeleton';
 
 /**
  * Accueil du panel client : liste des mariages dont l'utilisateur est
@@ -34,7 +35,7 @@ export default function ClientDashboard() {
     };
   }, [user]);
 
-  if (loading && weddings.length === 0) return <p className="text-ink-secondary">Chargement…</p>;
+  if (loading && weddings.length === 0) return <AdminPageSkeleton />;
   if (error) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>;
 
   return (

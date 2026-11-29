@@ -26,6 +26,7 @@ import WeddingPublic from './routes/w/WeddingPublic';
 const GalleryPage = lazy(() => import('./routes/w/GalleryPage'));
 const TestimonialsPage = lazy(() => import('./routes/w/TestimonialsPage'));
 import NotFound from './pages/NotFound';
+import { PublicPageSkeleton } from './components/Skeleton';
 
 /**
  * Routage applicatif.
@@ -41,6 +42,10 @@ import NotFound from './pages/NotFound';
  */
 /** Écran d'attente pendant le chargement d'un module (admin, galerie…). */
 function PageLoader() {
+  // Pages publiques (galerie, livre d'or…) : shimmer de la page plutôt qu'une roue.
+  if (window.location.pathname.startsWith('/w/')) {
+    return <PublicPageSkeleton grid={/\/galerie\/?$/.test(window.location.pathname)} />;
+  }
   return (
     <div className="flex min-h-[50vh] items-center justify-center">
       <span className="h-8 w-8 animate-spin rounded-full border-2 border-gold/30 border-t-gold" aria-label="Chargement" />

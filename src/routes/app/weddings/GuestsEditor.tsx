@@ -9,6 +9,7 @@ import { formatDateTime } from '../../../lib/format';
 import { generateGuestQrDataUrl } from '../../../lib/guestQr';
 import { buildInviteMessage, coupleLabel, guestRef, invitationTheme, personalInviteUrl, whatsappLink } from '../../../lib/invitation';
 import GuestImportModal from '../../../components/GuestImportModal';
+import { AdminPageSkeleton } from '../../../components/Skeleton';
 
 /** Copier le lien personnel / l'envoyer par WhatsApp. */
 function GuestInviteActions({ wedding, guest }: { wedding: Wedding; guest: Guest }) {
@@ -317,7 +318,7 @@ export default function GuestsEditor() {
     return m;
   }, [guests]);
 
-  if (loading) return <p className="text-ink-secondary">Chargement…</p>;
+  if (loading) return <AdminPageSkeleton />;
   if (error) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>;
 
   function eventName(id: string): string {

@@ -4,6 +4,7 @@ import { Check, X, Trash2, QrCode, UploadCloud, Loader2 } from 'lucide-react';
 import { db } from '../lib/db';
 import { mediaUrl, uploadFile, validateGalleryFile } from '../lib/media';
 import type { Wedding, Media, Testimonial } from '../types/database';
+import { ListSkeleton } from '../components/Skeleton';
 
 interface QrTarget {
   key: string;
@@ -171,7 +172,7 @@ export default function WeddingMediaPanel({ wedding, publicUrl }: { wedding: Wed
           apparaissent sur la galerie publique, ou rejetez-les.
         </p>
         {loading ? (
-          <p className="text-sm text-ink-secondary">Chargement…</p>
+          <ListSkeleton rows={2} />
         ) : media.length === 0 ? (
           <p className="text-sm text-ink-secondary">Aucun média pour l'instant.</p>
         ) : (
@@ -211,7 +212,7 @@ export default function WeddingMediaPanel({ wedding, publicUrl }: { wedding: Wed
       <div className="card space-y-4">
         <h2 className="font-semibold text-ink">Témoignages ({testimonials.length})</h2>
         {loading ? (
-          <p className="text-sm text-ink-secondary">Chargement…</p>
+          <ListSkeleton rows={2} />
         ) : testimonials.length === 0 ? (
           <p className="text-sm text-ink-secondary">Aucun témoignage pour l'instant.</p>
         ) : (

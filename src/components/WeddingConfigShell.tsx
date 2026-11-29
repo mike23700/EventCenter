@@ -3,6 +3,7 @@ import { NavLink, Outlet, useParams, Link } from 'react-router-dom';
 import { ArrowLeft, type LucideIcon } from 'lucide-react';
 import { db } from '../lib/db';
 import type { Wedding } from '../types/database';
+import { AdminPageSkeleton } from '../components/Skeleton';
 
 export interface ConfigTab {
   to: string;
@@ -69,7 +70,7 @@ export default function WeddingConfigShell({
         </div>
       </div>
 
-      {loading && <p className="text-ink-secondary">Chargement…</p>}
+      {loading && <AdminPageSkeleton />}
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
       {wedding && (
