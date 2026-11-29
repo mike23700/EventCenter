@@ -16,7 +16,10 @@ Performances + Modèles + Liens de partage » (novembre 2026), **adapté à l'h�
 > **Avant la mise en ligne** : déroulez **en local** les deux guides de test :
 > `Guide_de_test_invitation_personnalisee.pdf` (validé, 98/98 OK) et
 > `Guide_de_test_modeles_personnalisation.pdf` (validé, 88/88 OK) et
-> `Guide_de_test_liens_et_style.pdf` (nouveautés : liens courts, onglet Partage, liens par étape, fond et motifs, styles de texte, décors des coins…).
+> `Guide_de_test_liens_et_style.pdf` (nouveautés : liens courts, onglet Partage, liens par étape, fond et motifs, styles de texte, décors des coins…) et
+> `Guide_de_test_evenements_et_personnalisation.pdf` (n° 4 : tous les événements, aperçu des modèles, décors par
+> emplacement, galerie, image animée, musiques proposées, animations au défilement, import Excel — avec le fichier
+> `Invites_test_import.xlsx`).
 
 ---
 
@@ -35,6 +38,8 @@ Performances + Modèles + Liens de partage » (novembre 2026), **adapté à l'h�
 | `Guide_de_test_invitation_personnalisee.pdf` | Guide de test n° 1 (invitation, sécurité, performances) — validé |
 | `Guide_de_test_modeles_personnalisation.pdf` | Guide de test n° 2 (modèles, page de garde, éléments communs, réservation) — validé |
 | `Guide_de_test_liens_et_style.pdf` | Guide de test n° 3 (liens courts, Partage, liens par étape, fond, styles de texte, décors) |
+| `Guide_de_test_evenements_et_personnalisation.pdf` | Guide de test n° 4 (tous les événements, aperçu des modèles, décors par emplacement, galerie, musiques, animations, import Excel) — aucune migration |
+| `Invites_test_import.xlsx` | Fichier de test de l'import d'invités (guide n° 4, bloc BE) |
 
 ---
 
