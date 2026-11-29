@@ -27,6 +27,7 @@ supabase/.temp/
 # Paquets de déploiement générés (bash deploy/build.sh)
 deploy/out/
 deploy/*.zip
+deploy/*/*.zip
 
 # Fichiers envoyés en local (photos de test)
 public/uploads/
