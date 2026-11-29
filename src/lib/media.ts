@@ -73,6 +73,29 @@ export async function validateSplashFile(file: File): Promise<string | null> {
   return null;
 }
 
+export const MAX_ANIMATED_SECONDS = 15;
+const ANIMATED_BYTES = 20 * 1024 * 1024; // 20 Mo
+
+/**
+ * Image d'une section pouvant être animée (ex. Cadeaux) : photo, GIF / WebP
+ * animé, ou courte vidéo MP4 / WebM jouée en boucle sans son.
+ */
+export async function validateAnimatedImage(file: File): Promise<string | null> {
+  const isVideo = file.type === 'video/mp4' || file.type === 'video/webm';
+  if (!isVideo && !file.type.startsWith('image/')) return 'Format non supporté : image, GIF / WebP animé, ou vidéo MP4 / WebM.';
+  const max = isVideo ? ANIMATED_BYTES : MAX_PHOTO_BYTES;
+  if (file.size > max) return `Fichier trop volumineux (${formatMb(file.size)}). Limite : ${formatMb(max)}.`;
+  if (isVideo) {
+    try {
+      const duration = await readVideoDuration(file);
+      if (duration > MAX_ANIMATED_SECONDS) return `Vidéo trop longue (${Math.round(duration)} s). Limite : ${MAX_ANIMATED_SECONDS} s.`;
+    } catch {
+      return 'Fichier vidéo illisible.';
+    }
+  }
+  return null;
+}
+
 export const MAX_AUDIO_BYTES = 15 * 1024 * 1024; // 15 Mo
 const AUDIO_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/ogg', 'audio/x-m4a', 'audio/mp4', 'audio/aac'];
 

@@ -1,0 +1,363 @@
+import { useRef, useState } from 'react';
+import { AlertTriangle, Check, Download, FileSpreadsheet, Loader2, UploadCloud, X } from 'lucide-react';
+import { readSheet } from 'read-excel-file/browser';
+import { db } from '../lib/db';
+import type { Guest, WeddingEvent } from '../types/database';
+
+/**
+ * Invités → « Importer (Excel) » : lit un fichier .xlsx (ou .csv), montre un
+ * aperçu ligne par ligne (erreurs, doublons ignorés), puis crée les invités.
+ *
+ * Colonnes reconnues (1re ligne, majuscules et accents indifférents) :
+ *   Nom (obligatoire) · Prénom · Téléphone · Accompagnants (ou Places) ·
+ *   Catégorie · Étapes (noms séparés par des virgules ; vide = toutes).
+ */
+
+interface Category { id: string; label: string }
+
+interface ParsedRow {
+  line: number;
+  name: string;
+  phone: string | null;
+  plus_ones: number;
+  category: string | null;
+  invited_events: string[];
+  warnings: string[];
+  error: string | null;
+  duplicate: boolean;
+}
+
+const norm = (v: string) =>
+  v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** Colonne → champ, d'après l'en-tête. */
+function columnOf(header: string): keyof typeof COLS | null {
+  const h = norm(header);
+  const entries = Object.entries(COLS) as [keyof typeof COLS, string[]][];
+  // D'abord le titre exact, puis un titre qui commence par le mot (« Téléphone WhatsApp »).
+  for (const [key, names] of entries) if (names.includes(h)) return key;
+  for (const [key, names] of entries) if (names.some((n) => h.startsWith(`${n} `))) return key;
+  return null;
+}
+const COLS = {
+  name: ['nom', 'nom complet', 'invite', 'nom et prenom', 'name'],
+  firstName: ['prenom', 'prenoms', 'first name'],
+  phone: ['telephone', 'tel', 'numero', 'whatsapp', 'phone', 'portable', 'mobile'],
+  plusOnes: ['accompagnants', 'accompagnant', 'plus ones', 'plus one'],
+  places: ['places', 'nombre de places', 'personnes'],
+  category: ['categorie', 'groupe', 'category'],
+  events: ['etapes', 'etape', 'evenements', 'invite a', 'convie a', 'events'],
+};
+
+/** Numéro à 9 chiffres (indicatif 237 / 00237 / +237 retiré). */
+export function normalizePhone(raw: string): { phone: string | null; warning: string | null } {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return { phone: null, warning: null };
+  let d = digits;
+  if (d.length > 9 && d.startsWith('00237')) d = d.slice(5);
+  else if (d.length > 9 && d.startsWith('237')) d = d.slice(3);
+  if (d.length !== 9) return { phone: null, warning: `numéro « ${raw} » ignoré (9 chiffres attendus)` };
+  return { phone: d, warning: null };
+}
+
+/** Lecture d'un CSV simple (séparateur « ; » ou « , », guillemets gérés). */
+function parseCsv(text: string): string[][] {
+  const clean = text.replace(/^﻿/, '');
+  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
+  const sep = (firstLine.match(/;/g)?.length ?? 0) >= (firstLine.match(/,/g)?.length ?? 0) ? ';' : ',';
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (quoted) {
+      if (ch === '"' && clean[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && clean[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+const cellText = (v: unknown): string => {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).trim();
+};
+
+export function parseGuestRows(
+  table: string[][],
+  events: WeddingEvent[],
+  categories: Category[],
+  existing: Guest[],
+): { rows: ParsedRow[]; missingName: boolean } {
+  const headerIndex = table.findIndex((r) => r.some((c) => columnOf(c) === 'name'));
+  if (headerIndex < 0) return { rows: [], missingName: true };
+  const header = table[headerIndex].map((c) => columnOf(c));
+  const col = (r: string[], key: keyof typeof COLS) => {
+    const i = header.indexOf(key);
+    return i >= 0 ? (r[i] ?? '').trim() : '';
+  };
+  const key = (name: string, phone: string | null) => `${norm(name)}|${phone ?? ''}`;
+  const seen = new Set(existing.map((g) => key(g.name, g.phone)));
+  const eventByName = new Map(events.map((e) => [norm(e.name), e.id]));
+  const allEvents = events.map((e) => e.id);
+
+  const rows: ParsedRow[] = [];
+  table.slice(headerIndex + 1).forEach((r, k) => {
+    if (r.every((c) => !c.trim())) return;
+    const line = headerIndex + k + 2;
+    const warnings: string[] = [];
+    const first = col(r, 'firstName');
+    const name = [first, col(r, 'name')].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    const { phone, warning } = normalizePhone(col(r, 'phone'));
+    if (warning) warnings.push(warning);
+
+    let plus = 0;
+    const po = col(r, 'plusOnes');
+    const pl = col(r, 'places');
+    if (po) plus = Number(po.replace(',', '.'));
+    else if (pl) plus = Number(pl.replace(',', '.')) - 1;
+    if (!Number.isFinite(plus) || plus < 0) {
+      warnings.push(`accompagnants « ${po || pl} » ignoré`);
+      plus = 0;
+    }
+    plus = Math.min(20, Math.floor(plus));
+
+    let category: string | null = null;
+    const catRaw = col(r, 'category');
+    if (catRaw) {
+      category = categories.find((c) => norm(c.label) === norm(catRaw))?.id ?? null;
+      if (!category) warnings.push(`catégorie « ${catRaw} » inconnue (laissée vide)`);
+    }
+
+    let invited = allEvents;
+    const evRaw = col(r, 'events');
+    if (evRaw && !['toutes', 'tous', 'tout'].includes(norm(evRaw))) {
+      invited = [];
+      for (const part of evRaw.split(/[,;/+]| et /i).map((x) => x.trim()).filter(Boolean)) {
+        const id = eventByName.get(norm(part));
+        if (id) invited.push(id);
+        else warnings.push(`étape « ${part} » inconnue`);
+      }
+    }
+
+    const error = !name ? 'nom manquant' : name.length > 120 ? 'nom trop long' : null;
+    const k2 = key(name, phone);
+    const duplicate = !error && seen.has(k2);
+    if (!error) seen.add(k2);
+    rows.push({ line, name, phone, plus_ones: plus, category, invited_events: invited, warnings, error, duplicate });
+  });
+  return { rows, missingName: false };
+}
+
+export default function GuestImportModal({
+  weddingId,
+  events,
+  categories,
+  existing,
+  onImported,
+  onClose,
+}: {
+  weddingId: string;
+  events: WeddingEvent[];
+  categories: Category[];
+  existing: Guest[];
+  onImported: (created: Guest[]) => void;
+  onClose: () => void;
+}) {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState('');
+  const [rows, setRows] = useState<ParsedRow[] | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  const toImport = (rows ?? []).filter((r) => !r.error && !r.duplicate);
+  const skipped = (rows ?? []).length - toImport.length;
+
+  async function read(file: File | undefined) {
+    if (!file) return;
+    setError('');
+    setRows(null);
+    setFileName(file.name);
+    try {
+      let table: string[][];
+      if (/\.csv$/i.test(file.name) || file.type === 'text/csv') {
+        table = parseCsv(await file.text());
+      } else if (/\.xlsx$/i.test(file.name)) {
+        const data = await readSheet(file);
+        table = data.map((r) => r.map(cellText));
+      } else {
+        setError('Format non pris en charge : utilisez un fichier Excel .xlsx (ou .csv). Les anciens .xls sont à réenregistrer en .xlsx.');
+        return;
+      }
+      const parsed = parseGuestRows(table, events, categories, existing);
+      if (parsed.missingName) {
+        setError('Colonne « Nom » introuvable : la première ligne doit contenir les titres de colonnes (Nom, Téléphone…).');
+        return;
+      }
+      if (parsed.rows.length === 0) {
+        setError('Aucun invité trouvé dans le fichier.');
+        return;
+      }
+      if (parsed.rows.length > 1000) {
+        setError('Plus de 1000 lignes : découpez le fichier en plusieurs parties.');
+        return;
+      }
+      setRows(parsed.rows);
+    } catch {
+      setError('Fichier illisible. Vérifiez qu\'il s\'agit bien d\'un classeur Excel (.xlsx) ou d\'un CSV.');
+    } finally {
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
+  async function run() {
+    if (toImport.length === 0) return;
+    setBusy(true);
+    setError('');
+    setProgress(0);
+    const created: Guest[] = [];
+    try {
+      for (let i = 0; i < toImport.length; i += 200) {
+        const chunk = toImport.slice(i, i + 200).map((r) => ({
+          wedding_id: weddingId,
+          name: r.name,
+          phone: r.phone,
+          plus_ones: r.plus_ones,
+          category: r.category,
+          invited_events: r.invited_events,
+        }));
+        const { data, error } = await db.from<Guest>('guests').insert(chunk).select('*');
+        if (error) throw new Error(error.message);
+        // Une seule ligne envoyée : l'API renvoie l'invité seul, pas une liste.
+        const list = Array.isArray(data) ? data : data ? [data] : [];
+        created.push(...(list as Guest[]));
+        setProgress(Math.min(toImport.length, i + chunk.length));
+      }
+      onImported(created);
+    } catch (e) {
+      setError(`${e instanceof Error ? e.message : 'Import impossible'}${created.length ? ` (${created.length} invité(s) déjà importé(s))` : ''}`);
+      if (created.length) onImported(created);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function downloadTemplate() {
+    const ev = events.filter((e) => !e.parent_id).map((e) => e.name);
+    const cat = categories[0]?.label ?? '';
+    const lines = [
+      ['Nom', 'Prénom', 'Téléphone', 'Accompagnants', 'Catégorie', 'Étapes'],
+      ['Ngono', 'Marie', '677123456', '1', cat, ev.slice(0, 2).join(', ')],
+      ['Kamga', 'Paul', '+237 690 11 22 33', '0', '', ''],
+    ];
+    const csv = '﻿' + lines.map((l) => l.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'modele-import-invites.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  const evName = (id: string) => events.find((e) => e.id === id)?.name ?? '?';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="Importer des invités">
+      <div className="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start gap-3 border-b border-borderlight px-5 py-4">
+          <FileSpreadsheet className="mt-0.5 h-5 w-5 text-gold" />
+          <div className="flex-1">
+            <p className="font-medium text-ink">Importer une liste d'invités</p>
+            <p className="text-xs text-ink-secondary">
+              Fichier Excel (.xlsx) ou CSV. Première ligne : les titres des colonnes — <b>Nom</b> (obligatoire),
+              Prénom, Téléphone, Accompagnants (ou Places), Catégorie, Étapes (séparées par des virgules ; vide = toutes).
+            </p>
+          </div>
+          <button type="button" onClick={onClose} disabled={busy} className="text-ink-secondary hover:text-ink" title="Fermer">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <input ref={fileRef} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="hidden" onChange={(e) => read(e.target.files?.[0])} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className="btn-primary">
+              <UploadCloud className="h-4 w-4" /> {fileName ? 'Choisir un autre fichier' : 'Choisir le fichier'}
+            </button>
+            <button type="button" onClick={downloadTemplate} className="btn-outline">
+              <Download className="h-4 w-4" /> Télécharger un modèle
+            </button>
+          </div>
+          {fileName && <p className="text-xs text-ink-secondary">Fichier : {fileName}</p>}
+          {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+
+          {rows && (
+            <>
+              <p className="text-sm text-ink">
+                <b>{toImport.length}</b> invité(s) à importer
+                {skipped > 0 && <span className="text-ink-secondary"> · {skipped} ligne(s) ignorée(s) (erreur ou déjà dans la liste)</span>}
+              </p>
+              <div className="overflow-x-auto rounded-xl border border-borderlight">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-paper-cream text-ink-secondary">
+                    <tr>
+                      <th className="px-3 py-2">Ligne</th>
+                      <th className="px-3 py-2">Nom</th>
+                      <th className="px-3 py-2">Téléphone</th>
+                      <th className="px-3 py-2">Acc.</th>
+                      <th className="px-3 py-2">Catégorie</th>
+                      <th className="px-3 py-2">Étapes</th>
+                      <th className="px-3 py-2">État</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-borderlight">
+                    {rows.map((r) => (
+                      <tr key={r.line} className={r.error || r.duplicate ? 'bg-red-50/50 text-ink-secondary' : ''}>
+                        <td className="px-3 py-1.5">{r.line}</td>
+                        <td className="px-3 py-1.5 font-medium text-ink">{r.name || '—'}</td>
+                        <td className="px-3 py-1.5">{r.phone ?? '—'}</td>
+                        <td className="px-3 py-1.5">{r.plus_ones || ''}</td>
+                        <td className="px-3 py-1.5">{categories.find((c) => c.id === r.category)?.label ?? ''}</td>
+                        <td className="px-3 py-1.5">{r.invited_events.length === events.length ? 'Toutes' : r.invited_events.map(evName).join(', ') || 'Aucune'}</td>
+                        <td className="px-3 py-1.5">
+                          {r.error ? (
+                            <span className="text-red-700">Ignorée : {r.error}</span>
+                          ) : r.duplicate ? (
+                            <span className="text-amber-700">Ignorée : déjà dans la liste</span>
+                          ) : r.warnings.length ? (
+                            <span className="inline-flex items-start gap-1 text-amber-700"><AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" /> {r.warnings.join(' ; ')}</span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-emerald-700"><Check className="h-3 w-3" /> OK</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 border-t border-borderlight px-5 py-3">
+          {busy && <span className="mr-auto text-xs text-ink-secondary">Import… {progress} / {toImport.length}</span>}
+          <button type="button" onClick={onClose} disabled={busy} className="btn-outline">Annuler</button>
+          <button type="button" onClick={run} disabled={busy || toImport.length === 0} className="btn-primary">
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            Importer {toImport.length > 0 ? `${toImport.length} invité(s)` : ''}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -2,12 +2,13 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import SuccessModal from '../../../components/SuccessModal';
 import BulkWhatsAppSender, { readSent } from './BulkWhatsAppSender';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Check, X, Users, Filter, ClipboardList, QrCode, Link2, MessageCircle, Download } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, X, Users, Filter, ClipboardList, QrCode, Link2, MessageCircle, Download, FileSpreadsheet } from 'lucide-react';
 import { db } from '../../../lib/db';
 import type { Wedding, WeddingEvent, Guest, Section, GuestResponse, Json } from '../../../types/database';
 import { formatDateTime } from '../../../lib/format';
 import { generateGuestQrDataUrl } from '../../../lib/guestQr';
 import { buildInviteMessage, coupleLabel, guestRef, invitationTheme, personalInviteUrl, whatsappLink } from '../../../lib/invitation';
+import GuestImportModal from '../../../components/GuestImportModal';
 
 /** Copier le lien personnel / l'envoyer par WhatsApp. */
 function GuestInviteActions({ wedding, guest }: { wedding: Wedding; guest: Guest }) {
@@ -181,6 +182,7 @@ export default function GuestsEditor() {
   // Sélection multiple → envoi groupé guidé sur WhatsApp.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [waSent, setWaSent] = useState<Record<string, string>>(() => readSent(wedding.id));
   const [success, setSuccess] = useState('');
   const closeSuccess = useCallback(() => setSuccess(''), []);
@@ -446,12 +448,31 @@ export default function GuestsEditor() {
               Exporter les liens
             </button>
           )}
+          <button onClick={() => setImportOpen(true)} className="btn-outline" title="Importer une liste d'invités depuis un fichier Excel (.xlsx) ou CSV">
+            <FileSpreadsheet className="h-4 w-4" />
+            Importer (Excel)
+          </button>
           <button onClick={openCreate} className="btn-primary">
             <Plus className="h-4 w-4" />
             Ajouter
           </button>
         </div>
       </div>
+
+      {importOpen && (
+        <GuestImportModal
+          weddingId={wedding.id}
+          events={events}
+          categories={categories}
+          existing={guests}
+          onClose={() => setImportOpen(false)}
+          onImported={(created) => {
+            setGuests((prev) => [...prev, ...created]);
+            setImportOpen(false);
+            setSuccess(`${created.length} invité(s) importé(s)`);
+          }}
+        />
+      )}
 
       {events.length === 0 && (
         <div className="card text-sm text-ink-secondary">

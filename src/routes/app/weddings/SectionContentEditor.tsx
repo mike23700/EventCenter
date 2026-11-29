@@ -8,6 +8,8 @@ import { readFrame, frameHint, type FrameConfig } from '../../../lib/frames';
 import { isSnapchatUrl } from '../../w/sections/SnapchatSection';
 import { coverImageHint, locationImageHint } from '../../../lib/imageHints';
 import { clampWords, countWords, STORY_MAX_WORDS } from '../../../lib/wordLimits';
+import { GALLERY_LAYOUTS, readGalleryLayout } from '../../w/GalleryLayouts';
+import { MAX_ANIMATED_SECONDS, validateAnimatedImage } from '../../../lib/media';
 
 export interface SectionContentEditorProps {
   type: string;
@@ -694,9 +696,43 @@ export default function SectionContentEditor({ type, content, onChange, folder =
           <Field label="Message d'introduction">
             <textarea className="input min-h-16" value={str('intro')} onChange={(e) => set('intro', e.target.value)} placeholder="Photos et vidéos de l'évènement — ajoutez les vôtres !" />
           </Field>
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={bool('auto_publish')} onChange={(e) => set('auto_publish', e.target.checked)} />
+            Publication immédiate : les photos et vidéos des invités s'affichent tout de suite, sans validation
+          </label>
+          <div>
+            <label className="label">Disposition des photos</label>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {GALLERY_LAYOUTS.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  onClick={() => set('layout', l.id)}
+                  className={`rounded-xl border px-3 py-2 text-left transition ${readGalleryLayout(record['layout']) === l.id ? 'border-gold bg-paper-cream' : 'border-borderlight bg-white hover:border-gold/40'}`}
+                >
+                  <span className="block text-sm font-medium text-ink">{l.label}</span>
+                  <span className="block text-xs text-ink-secondary">{l.hint}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-ink-secondary">Utilisée sur la page galerie et, si coché ci-dessous, directement sur le site.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input type="checkbox" checked={bool('show_on_site')} onChange={(e) => set('show_on_site', e.target.checked)} />
+              Afficher les photos directement sur le site
+            </label>
+            {bool('show_on_site') && (
+              <label className="flex items-center gap-2 text-sm text-ink">
+                Nombre de médias
+                <input type="number" min={3} max={60} className="input !w-20 !py-1.5" value={(record['max_items'] as number | undefined) ?? 12} onChange={(e) => set('max_items', Math.max(3, Math.min(60, Number(e.target.value) || 12)))} />
+              </label>
+            )}
+          </div>
           <p className="text-xs text-ink-secondary">
-            Les invités peuvent y déposer leurs photos/vidéos ; elles sont mises en attente de
-            validation depuis l'espace administrateur avant publication.
+            {bool('auto_publish')
+              ? "Les médias déposés par les invités sont publiés directement. Vous pouvez toujours en retirer un depuis l'onglet de modération."
+              : "Les invités peuvent y déposer leurs photos/vidéos ; elles sont mises en attente de validation depuis l'espace administrateur avant publication."}
           </p>
         </div>
       );
@@ -735,7 +771,16 @@ export default function SectionContentEditor({ type, content, onChange, folder =
           {str('url') && !/^https?:\/\//i.test(str('url').trim()) && (
             <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-600">Le lien doit commencer par https://</p>
           )}
-          <MediaUploader bucket="media" folder={`${folder}/cadeaux`} accept="image/*" label="Image (facultatif)" value={str('image')} onChange={(v) => set('image', v)} hint={frameHint(frame('image_frame', { ratio: '4:3' }))} />
+          <MediaUploader
+            bucket="media"
+            folder={`${folder}/cadeaux`}
+            accept="image/*,video/mp4,video/webm"
+            label="Image ou image animée (facultatif)"
+            value={str('image')}
+            onChange={(v) => set('image', v)}
+            validate={validateAnimatedImage}
+            hint={`Photo, GIF ou WebP animé, ou courte vidéo MP4/WebM (lue en boucle, sans son, ${MAX_ANIMATED_SECONDS} s max). ${frameHint(frame('image_frame', { ratio: '4:3' }))}`}
+          />
           {str('image') && <FrameOptions value={frame('image_frame', { style: 'rounded', ratio: '4:3' })} onChange={(v) => set('image_frame', v)} />}
           <p className="text-xs text-ink-secondary">Sans lien, seul le message s'affiche. Section commune à tous les modèles.</p>
         </div>

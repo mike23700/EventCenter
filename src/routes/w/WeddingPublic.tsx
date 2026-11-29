@@ -17,8 +17,14 @@ import { PublicWeddingContext } from './publicContext';
 import { weddingTemplate } from '../../lib/themeLook';
 import { formatDate } from '../../lib/format';
 import { coupleInitials, coupleLabel } from '../../lib/invitation';
+import { readScrollAnim, SCROLL_ANIM_CSS, useScrollAnimations } from '../../lib/scrollAnimations';
 
 const WELCOME_SEEN_KEY = 'etan_welcome_seen:';
+
+/** Écran d'accueil (GIF / vidéo) encore affiché. */
+function showSplashActive(showSplash: boolean, wedding: { splash_media_url: string | null; splash_media_type: string | null } | null): boolean {
+  return showSplash && !!wedding?.splash_media_url && (wedding.splash_media_type === 'video' || wedding.splash_media_type === 'gif');
+}
 
 /**
  * Site public d'un mariage : /w/:slug.
@@ -91,6 +97,13 @@ export default function WeddingPublic() {
     const p = (n: number) => String(n).padStart(2, '0');
     return `${p(d.getDate())} · ${p(d.getMonth() + 1)} · ${d.getFullYear()}`;
   }, [shownEvents]);
+
+  // Animations au défilement (Thème) : posées une fois le site affiché,
+  // et après la page de garde (sinon elles se jouent derrière elle).
+  const scrollAnim = useMemo(() => readScrollAnim(wedding?.theme ?? null), [wedding]);
+  const siteReady = !!wedding && !loading && !invited.loading && !share.loading;
+  const introPending = !!wedding && siteOptions(wedding.theme, weddingTemplate(wedding)).intro.enabled && !envelopeDone;
+  useScrollAnimations(scrollAnim, siteReady && !introPending && !showSplashActive(showSplash, wedding), [sections]);
 
   useEffect(() => {
     if (wedding) document.title = `${coupleLabel(wedding)} — Invitation`;
@@ -183,6 +196,7 @@ export default function WeddingPublic() {
         />
       )}
       <WeddingThemeShell wedding={wedding}>
+        <style>{SCROLL_ANIM_CSS}</style>
         {!envelopeVisible && <AmbientPetals kind={opts.ambient} colors={opts.ambientColors} />}
         {opts.stickyHeader && (
           <StickyHeader tpl={tpl} accent={accent} monogram={monogram} couple={couple} dateShort={dateShort} />

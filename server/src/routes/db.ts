@@ -198,6 +198,7 @@ async function prepareAnonRow(t: Table, def: TableDef, raw: Record<string, unkno
     if (!slug || !path.startsWith(`weddings/${slug}/galerie-invites/`) || path.includes('..')) {
       throw new HttpError(400, 'Fichier invalide.');
     }
+    if (await galleryAutoPublish(row.wedding_id)) row.status = 'published';
   }
   if (t === 'testimonials') {
     if (typeof row.content !== 'string' || !row.content.trim()) throw new HttpError(400, 'Message vide.');
@@ -207,6 +208,18 @@ async function prepareAnonRow(t: Table, def: TableDef, raw: Record<string, unkno
     if (await guestbookAutoPublish(row.wedding_id)) row.status = 'published';
   }
   return row;
+}
+
+/** Galerie « publication immédiate » (option de la section) : la photo ou
+ *  vidéo d'un invité apparaît tout de suite, sans passer par la modération. */
+async function galleryAutoPublish(weddingId: unknown): Promise<boolean> {
+  if (typeof weddingId !== 'string') return false;
+  const { rows } = await pool.query(
+    `select 1 from sections where wedding_id = $1 and type = 'gallery' and enabled = true
+        and content->>'auto_publish' = 'true' limit 1`,
+    [weddingId],
+  );
+  return rows.length > 0;
 }
 
 /** Livre d'or « publication immédiate » (option de la section) : le message
@@ -309,6 +322,10 @@ router.post('/:table', async (req, res, next) => {
       // Message écrit depuis le site par un utilisateur connecté (ex. l'admin
       // qui teste) : même règle que pour un invité.
       if (user && t === 'testimonials' && (row.status === undefined || row.status === 'pending') && (await guestbookAutoPublish(row.wedding_id))) {
+        row.status = 'published';
+      }
+      // Idem pour une photo déposée depuis la galerie du site par un utilisateur connecté.
+      if (user && t === 'media' && (row.uploaded_by === undefined || row.uploaded_by === 'invite') && (row.status === undefined || row.status === 'pending') && (await galleryAutoPublish(row.wedding_id))) {
         row.status = 'published';
       }
       if (t !== 'weddings') {

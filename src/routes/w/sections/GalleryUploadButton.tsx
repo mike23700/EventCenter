@@ -5,17 +5,23 @@ import { uploadFile, validateGalleryFile } from '../../../lib/media';
 
 /**
  * Bouton d'upload d'une photo/vidéo par un invité — mis en attente de
- * modération (statut `pending`). Partagé entre le teaser « Galerie » du
- * site principal et la page galerie dédiée, pour un comportement identique.
+ * modération, sauf si la section Galerie est en « publication immédiate »
+ * (décidé par le serveur). Partagé entre le teaser « Galerie » du site
+ * principal et la page galerie dédiée, pour un comportement identique.
  */
 export default function GalleryUploadButton({
   weddingId,
   weddingSlug,
   accent,
+  autoPublish = false,
+  onSent,
 }: {
   weddingId: string;
   weddingSlug: string;
   accent: string;
+  autoPublish?: boolean;
+  /** Appelé après un envoi réussi (ex. recharger la galerie en publication immédiate). */
+  onSent?: () => void;
 }) {
   const [uploading, setUploading] = useState(false);
   const [done, setDone] = useState(false);
@@ -33,15 +39,15 @@ export default function GalleryUploadButton({
     try {
       const type = file.type.startsWith('video') ? 'video' : 'image';
       const path = await uploadFile(file, { bucket: 'media', folder: `weddings/${weddingSlug}/galerie-invites` });
+      // Statut (« en attente » ou publié) et auteur sont fixés par le serveur.
       const { error } = await db.from('media').insert({
         wedding_id: weddingId,
         type,
         storage_path: path,
-        uploaded_by: 'invite',
-        status: 'pending',
       });
       if (error) throw error;
       setDone(true);
+      onSent?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Envoi impossible');
     } finally {
@@ -52,7 +58,7 @@ export default function GalleryUploadButton({
   if (done) {
     return (
       <p className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm" style={{ backgroundColor: `${accent}22`, color: accent }}>
-        <Check className="h-4 w-4" /> Merci ! Votre média sera visible après validation.
+        <Check className="h-4 w-4" /> {autoPublish ? 'Merci ! Votre média est publié dans la galerie.' : 'Merci ! Votre média sera visible après validation.'}
       </p>
     );
   }

@@ -24,96 +24,167 @@ export interface IntroConfig {
 }
 
 /**
- * Décors des coins (remplace les bouquets dessinés) : images envoyées par
- * l'admin, posées dans un cadre carré fixe à chaque coin. Le côté droit est
- * le miroir du côté gauche ; le bas reprend la même image, retournée.
- * (Une ancienne « image des coins du bas » éventuellement enregistrée est ignorée.)
+ * Décors (Thème → Décors) : images envoyées par l'admin et rangées dans une
+ * bibliothèque, puis posées emplacement par emplacement, séparément sur la
+ * page de garde et sur le site :
+ *   - 4 coins (tl, tr, bl, br) et 4 milieux de bord (tc, bc, ml, mr), chacun
+ *     dans un cadre carré fixe, image ajustée sans déformation ;
+ *   - 2 bandeaux pleine largeur (top, bottom).
+ * Chaque emplacement a sa propre image, sa rotation (quart de tour) et ses
+ * retournements. Sur le site, le haut et les côtés vont sur le premier bloc
+ * (couverture), le bas sur le dernier bloc (pied de page).
  */
-export interface CornersConfig {
-  top: string;        // image des coins (orientée vers le coin haut-gauche)
-  rotateTop: CornerRotation; // rotation de l'image (sens horaire)
-  introTop: boolean;    // page de garde : coins du haut
-  introBottom: boolean; // page de garde : coins du bas
-  siteTop: boolean;     // site : coins du haut du premier bloc (couverture)
-  siteBottom: boolean;  // site : coins du bas du dernier bloc (pied de page)
-  mirror: boolean;    // des deux côtés (droite = miroir)
-  size: 'sm' | 'md' | 'lg';
-  opacity: number;    // 30 à 100 (%)
-}
-
+export type DecorSlot = 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br' | 'top' | 'bottom';
+export type DecorZone = 'intro' | 'site';
 export type CornerRotation = 0 | 90 | 180 | 270;
 
-const readRotation = (v: unknown): CornerRotation => (v === 90 || v === 180 || v === 270 ? v : 0);
+export interface DecorItem {
+  src: string;              // chemin de l'image (bibliothèque)
+  rotate: CornerRotation;   // rotation, sens horaire
+  flipX: boolean;           // miroir horizontal
+  flipY: boolean;           // retournement vertical
+}
 
-export const DEFAULT_CORNERS: CornersConfig = {
-  top: '',
-  rotateTop: 0,
-  introTop: false,
-  introBottom: true,
-  siteTop: true,
-  siteBottom: false,
-  mirror: true,
-  size: 'md',
-  opacity: 100,
+export type DecorSlots = Partial<Record<DecorSlot, DecorItem>>;
+
+export interface CornersConfig {
+  library: string[];        // images envoyées
+  intro: DecorSlots;        // page de garde
+  site: DecorSlots;         // site (couverture + pied de page)
+  size: 'sm' | 'md' | 'lg'; // taille des cadres (coins et bords)
+  opacity: number;          // 30 à 100 (%)
+}
+
+export const DECOR_SLOTS: DecorSlot[] = ['tl', 'tc', 'tr', 'ml', 'mr', 'bl', 'bc', 'br', 'top', 'bottom'];
+export const TOP_SLOTS: DecorSlot[] = ['top', 'tl', 'tc', 'tr', 'ml', 'mr'];
+export const BOTTOM_SLOTS: DecorSlot[] = ['bottom', 'bl', 'bc', 'br'];
+
+export const DECOR_SLOT_LABELS: Record<DecorSlot, string> = {
+  tl: 'Coin haut gauche',
+  tc: 'Milieu du haut',
+  tr: 'Coin haut droit',
+  ml: 'Milieu du bord gauche',
+  mr: 'Milieu du bord droit',
+  bl: 'Coin bas gauche',
+  bc: 'Milieu du bas',
+  br: 'Coin bas droit',
+  top: 'Bandeau du haut (pleine largeur)',
+  bottom: 'Bandeau du bas (pleine largeur)',
 };
 
-export function readCorners(v: unknown): CornersConfig {
-  const c = rec(v);
-  // Booléen enregistré, sinon `fallback` (anciens réglages), sinon la valeur par défaut.
-  const b = (k: string, fallback?: boolean) =>
-    typeof c[k] === 'boolean' ? (c[k] as boolean) : fallback ?? (DEFAULT_CORNERS[k as keyof CornersConfig] as boolean);
-  // Anciens réglages (avant la séparation page de garde / site) :
-  // showTop/showBottom + intro/cover, la page de garde n'ayant que le bas et la couverture que le haut.
-  const old = (k: string) => (typeof c[k] === 'boolean' ? (c[k] as boolean) : true);
-  const legacy = 'showTop' in c || 'intro' in c || 'cover' in c;
-  const op = typeof c.opacity === 'number' ? c.opacity : 100;
+/**
+ * Orientation proposée en posant une image sur un emplacement : l'image est
+ * dessinée pour le coin haut-gauche, on la retourne pour qu'elle pointe vers
+ * son coin ou son bord (droite = miroir, bas = retournée).
+ */
+export function defaultDecorItem(slot: DecorSlot, src: string): DecorItem {
   return {
-    top: s(c, 'top'),
-    rotateTop: readRotation(c.rotateTop),
-    introTop: b('introTop', legacy ? false : undefined),
-    introBottom: b('introBottom', legacy ? old('intro') && old('showBottom') : undefined),
-    siteTop: b('siteTop', legacy ? old('cover') && old('showTop') : undefined),
-    siteBottom: b('siteBottom', legacy ? false : undefined),
-    mirror: b('mirror'),
-    size: c.size === 'sm' || c.size === 'lg' ? c.size : 'md',
-    opacity: Math.max(30, Math.min(100, Math.round(op))),
+    src,
+    rotate: 0,
+    flipX: slot === 'tr' || slot === 'br' || slot === 'mr',
+    flipY: slot === 'bl' || slot === 'br' || slot === 'bc' || slot === 'bottom',
   };
 }
 
-/**
- * Coins réellement affichés à un endroit donné (rien sans image) :
- *   - intro  : la page de garde (haut et/ou bas, au choix) ;
- *   - cover  : le premier bloc du site (coins du haut seulement) ;
- *   - footer : le dernier bloc du site, le pied de page (coins du bas seulement).
- */
-export function cornersAt(c: CornersConfig, where: 'intro' | 'cover' | 'footer'): { top: boolean; bottom: boolean } {
-  const hasTop = !!c.top;
-  const hasBottom = hasTop;
-  if (where === 'intro') return { top: c.introTop && hasTop, bottom: c.introBottom && hasBottom };
-  if (where === 'cover') return { top: c.siteTop && hasTop, bottom: false };
-  return { top: false, bottom: c.siteBottom && hasBottom };
+export const DEFAULT_CORNERS: CornersConfig = { library: [], intro: {}, site: {}, size: 'md', opacity: 100 };
+
+const readRotation = (v: unknown): CornerRotation => (v === 90 || v === 180 || v === 270 ? v : 0);
+
+function readSlots(v: unknown): DecorSlots {
+  const o = rec(v);
+  const out: DecorSlots = {};
+  for (const slot of DECOR_SLOTS) {
+    const it = rec(o[slot]);
+    if (typeof it.src !== 'string' || !it.src) continue;
+    out[slot] = { src: it.src, rotate: readRotation(it.rotate), flipX: it.flipX === true, flipY: it.flipY === true };
+  }
+  return out;
 }
 
 /**
- * Style de l'image d'un coin : rotation (quart de tour), puis retournement
- * vertical (bas sans image propre) et miroir (côté droit). L'image reste
- * calée contre son coin : on choisit, avant rotation, le coin du cadre
- * qui atterrira sur le bon coin une fois l'image tournée.
+ * Lecture des décors. Les anciens réglages (une seule image, cases « en haut /
+ * en bas » par zone, miroir) sont convertis en emplacements équivalents.
  */
-export function cornerImageStyle(pos: 'tl' | 'tr' | 'bl' | 'br', flipY: boolean, rotation: CornerRotation): { objectPosition: string; transform?: string } {
-  const right = pos === 'tr' || pos === 'br';
-  const isBottom = pos === 'bl' || pos === 'br';
-  // Coin visé avant miroir/retournement (le miroir ramène l'image à droite).
-  const target = isBottom && !flipY ? 'bl' : 'tl';
-  const order = ['tl', 'tr', 'br', 'bl'] as const; // sens horaire
-  const anchor = order[(order.indexOf(target) - rotation / 90 + 4) % 4];
-  const sx = right ? -1 : 1;
-  const sy = flipY ? -1 : 1;
+export function readCorners(v: unknown): CornersConfig {
+  const c = rec(v);
+  const op = typeof c.opacity === 'number' ? c.opacity : 100;
+  const size = c.size === 'sm' || c.size === 'lg' ? c.size : 'md';
+  const opacity = Math.max(30, Math.min(100, Math.round(op)));
+  if (Array.isArray(c.library) || 'site' in c && typeof c.site === 'object') {
+    const library = Array.isArray(c.library) ? c.library.filter((x): x is string => typeof x === 'string' && !!x) : [];
+    const intro = readSlots(c.intro);
+    const site = readSlots(c.site);
+    // Toute image posée figure dans la bibliothèque.
+    for (const it of [...Object.values(intro), ...Object.values(site)]) if (it && !library.includes(it.src)) library.push(it.src);
+    return { library, intro, site, size, opacity };
+  }
+
+  // --- Anciens réglages ---
+  const img = s(c, 'top');
+  if (!img) return { ...DEFAULT_CORNERS, size, opacity };
+  const rotate = readRotation(c.rotateTop);
+  const b = (k: string, dflt: boolean) => (typeof c[k] === 'boolean' ? (c[k] as boolean) : dflt);
+  const legacy = 'showTop' in c || 'intro' in c || 'cover' in c;
+  const old = (k: string) => b(k, true);
+  const introTop = b('introTop', false);
+  const introBottom = b('introBottom', legacy ? old('intro') && old('showBottom') : true);
+  const siteTop = b('siteTop', legacy ? old('cover') && old('showTop') : true);
+  const siteBottom = b('siteBottom', false);
+  const mirror = b('mirror', true);
+  const zone = (top: boolean, bottom: boolean): DecorSlots => {
+    const out: DecorSlots = {};
+    const put = (slot: DecorSlot) => (out[slot] = { ...defaultDecorItem(slot, img), rotate });
+    if (top) { put('tl'); if (mirror) put('tr'); }
+    if (bottom) { put('bl'); if (mirror) put('br'); }
+    return out;
+  };
+  return { library: [img], intro: zone(introTop, introBottom), site: zone(siteTop, siteBottom), size, opacity };
+}
+
+/**
+ * Emplacements réellement affichés à un endroit donné :
+ *   - intro  : la page de garde (tous ses emplacements) ;
+ *   - cover  : le premier bloc du site (haut et côtés) ;
+ *   - footer : le dernier bloc du site, le pied de page (bas).
+ */
+export function decorAt(c: CornersConfig, where: 'intro' | 'cover' | 'footer'): DecorSlots {
+  const zone = where === 'intro' ? c.intro : c.site;
+  const keep = where === 'intro' ? DECOR_SLOTS : where === 'cover' ? TOP_SLOTS : BOTTOM_SLOTS;
+  const out: DecorSlots = {};
+  for (const slot of keep) if (zone[slot]) out[slot] = zone[slot];
+  return out;
+}
+
+/** Position visée par l'image dans son cadre, en fractions (0 = gauche/haut, 1 = droite/bas). */
+const SLOT_ANCHOR: Record<DecorSlot, [number, number]> = {
+  tl: [0, 0], tc: [0.5, 0], tr: [1, 0],
+  ml: [0, 0.5], mr: [1, 0.5],
+  bl: [0, 1], bc: [0.5, 1], br: [1, 1],
+  top: [0.5, 0], bottom: [0.5, 1],
+};
+
+/**
+ * Style de l'image d'un emplacement : rotation, puis miroir / retournement.
+ * L'image reste calée contre son coin ou son bord : on calcule le point du
+ * cadre qui, une fois l'image tournée et retournée, atterrit au bon endroit.
+ */
+export function decorImageStyle(slot: DecorSlot, item: DecorItem): { objectPosition: string; transform?: string } {
+  const [x, y] = SLOT_ANCHOR[slot];
+  const sx = item.flipX ? -1 : 1;
+  const sy = item.flipY ? -1 : 1;
+  // Transformation CSS « scale(sx, sy) rotate(θ) » : on applique l'inverse au point visé.
+  const u = sx * (x - 0.5);
+  const v = sy * (y - 0.5);
+  const rad = (item.rotate * Math.PI) / 180;
+  const cos = Math.round(Math.cos(rad));
+  const sin = Math.round(Math.sin(rad));
+  const px = cos * u + sin * v + 0.5;
+  const py = -sin * u + cos * v + 0.5;
   const parts: string[] = [];
   if (sx !== 1 || sy !== 1) parts.push(`scale(${sx}, ${sy})`);
-  if (rotation) parts.push(`rotate(${rotation}deg)`);
+  if (item.rotate) parts.push(`rotate(${item.rotate}deg)`);
   return {
-    objectPosition: `${anchor[1] === 'l' ? 'left' : 'right'} ${anchor[0] === 't' ? 'top' : 'bottom'}`,
+    objectPosition: `${px * 100}% ${py * 100}%`,
     transform: parts.length ? parts.join(' ') : undefined,
   };
 }

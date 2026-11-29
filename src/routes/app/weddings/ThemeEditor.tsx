@@ -1,11 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { Check, ExternalLink, Flower, Crown, Music, UploadCloud, X, Loader2 } from 'lucide-react';
+import { Check, ExternalLink, Eye, Flower, Crown, Music, UploadCloud, X, Loader2 } from 'lucide-react';
 import { db } from '../../../lib/db';
 import type { Wedding, Json } from '../../../types/database';
 import { DISPLAY_FONTS, BODY_FONTS } from '../../../lib/format';
 import { TEMPLATE_DEFS, getTemplate } from '../../../lib/templates';
-import { storageUrl, uploadFile, deleteFile, validateAudioFile } from '../../../lib/media';
+import { uploadFile, deleteFile, validateAudioFile } from '../../../lib/media';
 import MediaUploader from '../../../components/MediaUploader';
 import { DEFAULT_INVITE_MESSAGE, coupleInitials, invitationTheme } from '../../../lib/invitation';
 import { AMBIENT_CHOICES, siteOptions, type CornersConfig, type IntroConfig } from '../../../lib/siteOptions';
@@ -13,6 +13,10 @@ import { readThemeLook, type ThemeLook } from '../../../lib/themeLook';
 import LookEditor from '../../../components/LookEditor';
 import CornersEditor from '../../../components/CornersEditor';
 import SuccessModal from '../../../components/SuccessModal';
+import TemplatePreviewModal from '../../../components/TemplatePreviewModal';
+import { readScrollAnim, SCROLL_ANIMS, type ScrollAnimConfig } from '../../../lib/scrollAnimations';
+import MusicLibraryPicker from '../../../components/MusicLibraryPicker';
+import { audioUrl, isLibraryAudio, libraryTrack } from '../../../lib/music';
 
 function themeRecord(theme: Json): Record<string, unknown> {
   return theme && typeof theme === 'object' && !Array.isArray(theme)
@@ -78,10 +82,12 @@ export default function ThemeEditor() {
   const [ambient, setAmbient] = useState<string>((themeRecord(wedding.theme)['ambient'] as string) || 'auto');
   const [corners, setCorners] = useState<CornersConfig>(initialOpts.corners);
   const [look, setLook] = useState<ThemeLook>(readThemeLook(wedding.theme));
+  const [scrollAnim, setScrollAnim] = useState<ScrollAnimConfig>(readScrollAnim(wedding.theme));
   const [stickyHeader, setStickyHeader] = useState<boolean>(themeRecord(wedding.theme)['stickyHeader'] === true);
   const [inviteMessage, setInviteMessage] = useState<string>(initialInv.inviteMessage.trim() || DEFAULT_INVITE_MESSAGE);
   const [ogImage, setOgImage] = useState<string>((themeRecord(wedding.theme)['ogImage'] as string) ?? '');
   const [template, setTemplate] = useState<string>(wedding.template);
+  const [previewTpl, setPreviewTpl] = useState<string | null>(null);
   const [audioPath, setAudioPath] = useState<string>(wedding.audio_url ?? '');
   const [audioUploading, setAudioUploading] = useState(false);
   const [audioError, setAudioError] = useState('');
@@ -139,9 +145,11 @@ export default function ThemeEditor() {
           // compatibilité avec les anciens réglages d'enveloppe
           envelopeEnabled: intro.enabled && intro.mode === 'envelope',
           ambient,
-          corners: { ...corners },
+          // JSON propre : les emplacements vides (undefined) disparaissent.
+          corners: JSON.parse(JSON.stringify(corners)) as Json,
           look: { ...look },
           stickyHeader,
+          scrollAnim: { ...scrollAnim },
           inviteMessage: inviteMessage.trim(),
           ogImage,
         },
@@ -169,7 +177,7 @@ export default function ThemeEditor() {
     setAudioError('');
     try {
       const path = await uploadFile(file, { bucket: 'media', folder: `weddings/${wedding.slug}/audio` });
-      if (audioPath) await deleteFile('media', audioPath).catch(() => {});
+      if (audioPath && !isLibraryAudio(audioPath)) await deleteFile('media', audioPath).catch(() => {});
       setAudioPath(path);
     } catch (e) {
       setAudioError(e instanceof Error ? e.message : 'Envoi impossible');
@@ -183,7 +191,8 @@ export default function ThemeEditor() {
     setAudioUploading(true);
     setAudioError('');
     try {
-      await deleteFile('media', audioPath);
+      // Les musiques proposées (bibliothèque) ne sont jamais supprimées du serveur.
+      if (!isLibraryAudio(audioPath)) await deleteFile('media', audioPath);
     } catch {
       // fichier déjà absent : on retire quand même la référence
     } finally {
@@ -194,6 +203,15 @@ export default function ThemeEditor() {
 
   return (
     <div className="max-w-3xl space-y-6">
+      {previewTpl && (
+        <TemplatePreviewModal
+          slug={wedding.slug}
+          templateId={previewTpl}
+          selected={template === previewTpl}
+          onChoose={() => chooseTemplate(previewTpl)}
+          onClose={() => setPreviewTpl(null)}
+        />
+      )}
       <div>
         <h2 className="font-display text-xl font-bold text-ink">Apparence du site</h2>
         <p className="text-sm text-ink-secondary">
@@ -208,14 +226,15 @@ export default function ThemeEditor() {
           <label className="label">Modèle de design</label>
           <p className="mb-2 text-xs text-ink-secondary">
             Choisir un modèle remet ses couleurs, son fond, ses polices et son animation (la couleur principale,
-            le fond, les polices… se personnalisent ensuite). Pensez à enregistrer.
+            le fond, les polices… se personnalisent ensuite). « Aperçu » montre votre site dans un modèle avant de
+            le choisir. Pensez à enregistrer.
           </p>
           <div className="grid gap-3 sm:grid-cols-2">
             {TEMPLATE_DEFS.map((t) => (
+              <div key={t.id} className="relative">
               <button
-                key={t.id}
                 onClick={() => chooseTemplate(t.id)}
-                className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                className={`flex w-full items-center gap-3 rounded-xl border p-3 pr-24 text-left transition ${
                   template === t.id
                     ? 'border-gold bg-paper-cream'
                     : 'border-borderlight bg-white hover:border-gold/40'
@@ -235,6 +254,15 @@ export default function ThemeEditor() {
                   </p>
                 </div>
               </button>
+              <button
+                type="button"
+                onClick={() => setPreviewTpl(t.id)}
+                className="absolute right-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-full border border-borderlight bg-white px-2.5 py-1.5 text-xs font-medium text-ink-secondary shadow-sm transition hover:border-gold hover:text-gold"
+                title={`Voir le site avec le modèle ${t.label}`}
+              >
+                <Eye className="h-3.5 w-3.5" /> Aperçu
+              </button>
+              </div>
             ))}
           </div>
         </div>
@@ -363,7 +391,8 @@ export default function ThemeEditor() {
         <div>
           <label className="label">Musique d'ambiance</label>
           <p className="mb-2 text-xs text-ink-secondary">
-            Jouée en fond sur le site public (bouton pour l'activer/couper, visible par les invités).
+            Jouée en fond sur le site public (bouton pour l'activer/couper, visible par les invités). Choisissez
+            un morceau proposé (écoutez-le avant) ou importez le vôtre.
           </p>
           <input
             ref={audioInputRef}
@@ -375,7 +404,10 @@ export default function ThemeEditor() {
           {audioPath ? (
             <div className="flex items-center gap-3 rounded-xl border border-borderlight p-3">
               <Music className="h-5 w-5 shrink-0 text-gold" />
-              <audio src={storageUrl('media', audioPath) ?? ''} controls className="h-9 flex-1 min-w-0" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium text-ink">{libraryTrack(audioPath)?.title ?? 'Votre fichier audio'}</p>
+                <audio src={audioUrl(audioPath) ?? ''} controls className="h-9 w-full" />
+              </div>
               <button
                 type="button"
                 onClick={removeAudio}
@@ -402,6 +434,14 @@ export default function ThemeEditor() {
             </button>
           )}
           {audioError && <p className="mt-1 text-xs text-red-600">{audioError}</p>}
+          <MusicLibraryPicker
+            value={audioPath}
+            onChoose={async (path) => {
+              // Remplace une musique envoyée auparavant : son fichier est supprimé.
+              if (audioPath && !isLibraryAudio(audioPath)) await deleteFile('media', audioPath).catch(() => {});
+              setAudioPath(path);
+            }}
+          />
         </div>
 
         {/* Page de garde (commune à tous les modèles) */}
@@ -518,6 +558,55 @@ export default function ThemeEditor() {
             <input type="checkbox" checked={stickyHeader} onChange={(e) => setStickyHeader(e.target.checked)} />
             Bandeau fixe en haut du site (monogramme, noms, date)
           </label>
+        </div>
+
+        {/* Animations au défilement */}
+        <div className="space-y-4 rounded-xl border border-borderlight p-4">
+          <div>
+            <p className="font-medium text-ink">Animations au défilement</p>
+            <p className="text-xs text-ink-secondary">
+              Les éléments apparaissent quand le visiteur fait défiler le site. Chaque section peut avoir sa propre
+              animation (Sections → modifier → « Animation à l'apparition »).
+            </p>
+          </div>
+          <div>
+            <label className="label">Animation</label>
+            <div className="flex flex-wrap gap-1.5">
+              {SCROLL_ANIMS.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => setScrollAnim({ ...scrollAnim, kind: a.id })}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition ${scrollAnim.kind === a.id ? 'border-gold bg-gold text-white' : 'border-borderlight bg-white text-ink-secondary hover:border-gold/50'}`}
+                >
+                  {a.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {scrollAnim.kind !== 'none' && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="label">Ce qui s'anime</label>
+                <select className="input" value={scrollAnim.target} onChange={(e) => setScrollAnim({ ...scrollAnim, target: e.target.value as ScrollAnimConfig['target'] })}>
+                  <option value="elements">Chaque élément, l'un après l'autre (textes, images, boutons…)</option>
+                  <option value="blocks">Chaque section d'un seul bloc</option>
+                </select>
+              </div>
+              <div>
+                <label className="label">Vitesse</label>
+                <select className="input" value={scrollAnim.speed} onChange={(e) => setScrollAnim({ ...scrollAnim, speed: e.target.value as ScrollAnimConfig['speed'] })}>
+                  <option value="slow">Lente</option>
+                  <option value="normal">Normale</option>
+                  <option value="fast">Rapide</option>
+                </select>
+              </div>
+              <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
+                <input type="checkbox" checked={scrollAnim.repeat} onChange={(e) => setScrollAnim({ ...scrollAnim, repeat: e.target.checked })} />
+                Rejouer l'animation à chaque passage (sinon une seule fois)
+              </label>
+            </div>
+          )}
         </div>
 
         {/* Invitation personnalisée */}

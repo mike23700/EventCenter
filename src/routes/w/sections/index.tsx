@@ -18,6 +18,7 @@ import StorySection from './StorySection';
 import SnapchatSection from './SnapchatSection';
 import { GiftsSection, ClosingSection } from './GiftsClosing';
 import { QuoteSection, InfoSection, ThanksSection, DressCodeSection } from './storyBlocks';
+import { readSectionAnim } from '../../../lib/scrollAnimations';
 
 export interface SectionRendererProps {
   section: Section;
@@ -76,7 +77,7 @@ export default function SectionRenderer({ section, wedding, events }: SectionRen
 
   // Ancre (« Réserver ma place », « Le programme »…) + fond éventuel.
   const wrap = (node: React.ReactNode) => (
-    <div id={`section-${section.type}`} className="scroll-mt-16">
+    <div id={`section-${section.type}`} className="scroll-mt-16" data-anim-root={readSectionAnim(section.content)}>
       {fontHrefs.map((href) => <link key={href} rel="stylesheet" href={href} />)}
       <TextStyleContext.Provider value={textStyles}>
         <SectionPatternContext.Provider value={blockStyle.bg === 'default'}>

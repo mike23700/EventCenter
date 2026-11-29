@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AmbientKind, TemplateDef } from '../../lib/templates';
 import AmbientPetals from './AmbientPetals';
 import CornerDecor from './CornerDecor';
-import { cornersAt, type CornersConfig } from '../../lib/siteOptions';
+import { decorAt, type CornersConfig } from '../../lib/siteOptions';
 
 export const INVITATION_OPENED_EVENT = 'etan:invitation-opened';
 
@@ -122,7 +122,7 @@ export default function EnvelopeIntro({
       ) : (
         <div aria-hidden className="etan-env-dust pointer-events-none absolute inset-0" style={{ ['--dust' as string]: accent }} />
       )}
-      {corners && <CornerDecor corners={corners} {...cornersAt(corners, 'intro')} />}
+      {corners && <CornerDecor corners={corners} slots={decorAt(corners, 'intro')} />}
 
       <div className={`relative z-10 mb-8 text-center transition-opacity duration-500 ${opening ? 'opacity-0' : 'opacity-100'}`}>
         <p className="tpl-body text-[11px] font-semibold uppercase tracking-[0.35em] sm:text-xs" style={{ color: kickerColor }}>
@@ -182,7 +182,10 @@ export default function EnvelopeIntro({
 }
 
 const ENVELOPE_CSS = `
-.etan-env-overlay { cursor: pointer; animation: etanEnvIn .5s ease-out both; }
+/* Le fond est opaque dès la 1re image (sinon le site se voit dessous un
+   court instant) : seul le contenu de l'enveloppe apparaît en fondu. */
+.etan-env-overlay { cursor: pointer; }
+.etan-env-overlay > * { animation: etanEnvIn .5s ease-out both; }
 .etan-env-leave { animation: etanEnvOut .65s ease-in forwards; }
 @keyframes etanEnvIn { from { opacity: 0 } to { opacity: 1 } }
 @keyframes etanEnvOut { to { opacity: 0; transform: scale(1.04) } }
@@ -257,7 +260,7 @@ const ENVELOPE_CSS = `
 @keyframes etanPulse { 0%,100% { opacity: .75 } 50% { opacity: 1 } }
 
 @media (prefers-reduced-motion: reduce) {
-  .etan-env-overlay, .etan-env-leave, .etan-env-dust, .etan-env-cta { animation: none !important; }
+  .etan-env-overlay > *, .etan-env-leave, .etan-env-dust, .etan-env-cta { animation: none !important; }
   .etan-env-flap, .etan-env-card, .etan-env-ribbon, .etan-env-medal { transition: none !important; }
 }
 `;

@@ -6,7 +6,7 @@ import { storageUrl } from '../../lib/media';
 import EnvelopeIntro, { INVITATION_OPENED_EVENT } from './EnvelopeIntro';
 import AmbientPetals from './AmbientPetals';
 import CornerDecor from './CornerDecor';
-import { cornersAt } from '../../lib/siteOptions';
+import { decorAt } from '../../lib/siteOptions';
 
 /**
  * Page de garde du site public (facultative, réglée dans Thème) :
@@ -143,7 +143,7 @@ function MediaIntro({
       }}
     >
       <AmbientPetals kind={options.ambient} colors={options.ambientColors} />
-      <CornerDecor corners={options.corners} {...cornersAt(options.corners, 'intro')} />
+      <CornerDecor corners={options.corners} slots={decorAt(options.corners, 'intro')} />
 
       <div className="relative z-10 flex max-h-full w-full max-w-md flex-col items-center overflow-y-auto py-6">
         <p className="tpl-body text-[11px] font-semibold uppercase tracking-[0.35em] sm:text-xs" style={{ color: palette.muted }}>

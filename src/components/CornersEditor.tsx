@@ -1,15 +1,33 @@
-import { RotateCw } from 'lucide-react';
-import MediaUploader from './MediaUploader';
-import { storageUrl } from '../lib/media';
-import { cornerImageStyle, type CornerRotation, type CornersConfig } from '../lib/siteOptions';
-
-const nextRotation = (r: CornerRotation): CornerRotation => ((r + 90) % 360) as CornerRotation;
+import { useRef, useState } from 'react';
+import { FlipHorizontal2, FlipVertical2, Loader2, Plus, RotateCw, Trash2, UploadCloud, X } from 'lucide-react';
+import { storageUrl, uploadFile } from '../lib/media';
+import {
+  DECOR_SLOT_LABELS,
+  decorImageStyle,
+  defaultDecorItem,
+  type CornerRotation,
+  type CornersConfig,
+  type DecorItem,
+  type DecorSlot,
+  type DecorZone,
+} from '../lib/siteOptions';
 
 /**
- * Thème → « Décors des coins » : images envoyées par l'admin (bouquets,
- * feuillages, dorures…) posées dans un cadre carré fixe à chaque coin de la
- * page de garde et/ou de la couverture. Remplace les bouquets dessinés.
+ * Thème → « Décors » :
+ *  1. on envoie ses images (bouquets, feuillages, dorures…) dans la bibliothèque ;
+ *  2. sur l'aperçu de la page de garde ou du site, on clique un emplacement
+ *     (4 coins, milieux des bords, bandeaux pleine largeur en haut / en bas) ;
+ *  3. sous l'aperçu, on lui pose une image de la bibliothèque (ou une nouvelle),
+ *     puis on la tourne, la retourne ou la retire.
  */
+
+const ZONES: { id: DecorZone; label: string; note: string }[] = [
+  { id: 'intro', label: 'Page de garde', note: "L'écran d'ouverture" },
+  { id: 'site', label: 'Site', note: 'Haut et côtés : premier bloc · bas : dernier bloc' },
+];
+
+const ACCEPT = 'image/png,image/webp,image/gif,image/jpeg';
+
 export default function CornersEditor({
   value,
   onChange,
@@ -19,163 +37,336 @@ export default function CornersEditor({
   onChange: (v: CornersConfig) => void;
   folder: string;
 }) {
+  const [selected, setSelected] = useState<{ zone: DecorZone; slot: DecorSlot } | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  // Une image envoyée depuis le panneau d'un emplacement y est posée directement.
+  const assignAfterUpload = useRef(false);
+
   const set = (patch: Partial<CornersConfig>) => onChange({ ...value, ...patch });
   const chip = (active: boolean) =>
     `rounded-full border px-3 py-1.5 text-xs font-medium transition ${active ? 'border-gold bg-gold text-white' : 'border-borderlight bg-white text-ink-secondary hover:border-gold/50'}`;
-  const top = storageUrl('media', value.top || null);
-  const hasImage = !!value.top;
+
+  const current = selected ? value[selected.zone][selected.slot] : undefined;
+
+  function setSlot(zone: DecorZone, slot: DecorSlot, item: DecorItem | undefined, base = value): CornersConfig {
+    const slots = { ...base[zone] };
+    if (item) slots[slot] = item;
+    else delete slots[slot];
+    return { ...base, [zone]: slots };
+  }
+
+  function updateCurrent(patch: Partial<DecorItem>) {
+    if (!selected || !current) return;
+    onChange(setSlot(selected.zone, selected.slot, { ...current, ...patch }));
+  }
+
+  function assign(src: string, base = value) {
+    if (!selected) return;
+    const prev = base[selected.zone][selected.slot];
+    // On garde l'orientation déjà réglée si on change seulement d'image.
+    const item = prev ? { ...prev, src } : defaultDecorItem(selected.slot, src);
+    onChange(setSlot(selected.zone, selected.slot, item, base));
+  }
+
+  /** Pose l'image de l'emplacement choisi sur les 4 coins de la même zone, orientée vers chacun. */
+  function copyToCorners() {
+    if (!selected || !current) return;
+    let next = value;
+    for (const slot of ['tl', 'tr', 'bl', 'br'] as DecorSlot[]) {
+      next = setSlot(selected.zone, slot, { ...defaultDecorItem(slot, current.src), rotate: current.rotate }, next);
+    }
+    onChange(next);
+  }
+
+  async function upload(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    setError('');
+    const added: string[] = [];
+    try {
+      for (const file of Array.from(files)) {
+        if (!ACCEPT.split(',').includes(file.type)) throw new Error(`« ${file.name} » : PNG, WebP, GIF ou JPEG uniquement.`);
+        added.push(await uploadFile(file, { bucket: 'media', folder: `${folder}/decors` }));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Envoi impossible');
+    } finally {
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+    if (added.length === 0) return;
+    const next = { ...value, library: [...value.library, ...added] };
+    if (assignAfterUpload.current && selected) assign(added[0], next);
+    else onChange(next);
+    assignAfterUpload.current = false;
+  }
+
+  /** Retire une image de la bibliothèque et de tous les emplacements qui l'utilisent. */
+  function removeFromLibrary(src: string) {
+    const strip = (zone: DecorZone) =>
+      Object.fromEntries(Object.entries(value[zone]).filter(([, it]) => it?.src !== src));
+    onChange({ ...value, library: value.library.filter((x) => x !== src), intro: strip('intro'), site: strip('site') });
+  }
+
+  function pickFile(assignToSlot: boolean) {
+    assignAfterUpload.current = assignToSlot;
+    fileRef.current?.click();
+  }
+
+  const usedCount = (src: string) =>
+    [...Object.values(value.intro), ...Object.values(value.site)].filter((it) => it?.src === src).length;
 
   return (
-    <div className="space-y-4 rounded-xl border border-borderlight p-4">
+    <div className="space-y-5 rounded-xl border border-borderlight p-4">
       <div>
-        <p className="font-medium text-ink">Décors des coins (images)</p>
+        <p className="font-medium text-ink">Décors (images)</p>
         <p className="text-xs text-ink-secondary">
-          Une image (bouquet, feuillage, dorure…) posée dans un cadre carré fixe à chaque coin, sans être déformée ni
-          coupée. Pour les coins du bas, elle est retournée automatiquement.
+          Envoyez vos images dans la bibliothèque, puis cliquez un emplacement sur l'aperçu (coins, milieux des bords,
+          bandeaux pleine largeur) pour y poser une image, la tourner ou la retourner. Chaque emplacement peut avoir
+          une image différente.
         </p>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-[1fr,16rem]">
-        <div className="space-y-5">
-          <div className="grid gap-5 sm:grid-cols-2">
-            {/* L'image et sa rotation */}
-            <div>
-              <MediaUploader
-                bucket="media"
-                folder={`${folder}/decors`}
-                accept="image/png,image/webp,image/gif,image/jpeg"
-                label="Image des coins"
-                value={value.top}
-                onChange={(v) => set({ top: v ?? '' })}
-                hint="PNG transparent, carré 800 × 800 px, motif tourné vers le coin HAUT-GAUCHE"
-              />
-              {value.top && (
-                <RotateButton rotation={value.rotateTop} onClick={() => set({ rotateTop: nextRotation(value.rotateTop) })} />
-              )}
-            </div>
+      <input ref={fileRef} type="file" accept={ACCEPT} multiple className="hidden" onChange={(e) => upload(e.target.files)} />
 
-            {/* Où les afficher */}
-            <div>
-              <p className="label">Emplacements</p>
-              <div className="divide-y divide-borderlight rounded-lg border border-borderlight text-sm text-ink">
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5">
-                  <span className="w-28 font-medium">Page de garde</span>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={value.introTop} onChange={(e) => set({ introTop: e.target.checked })} /> En haut
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={value.introBottom} onChange={(e) => set({ introBottom: e.target.checked })} /> En bas
-                  </label>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5">
-                  <span className="w-28 font-medium">Site</span>
-                  <label className="flex items-center gap-2" title="Coins du haut du premier bloc (couverture)">
-                    <input type="checkbox" checked={value.siteTop} onChange={(e) => set({ siteTop: e.target.checked })} /> En haut
-                  </label>
-                  <label className="flex items-center gap-2" title="Coins du bas du dernier bloc (pied de page)">
-                    <input type="checkbox" checked={value.siteBottom} onChange={(e) => set({ siteBottom: e.target.checked })} /> En bas
-                  </label>
-                </div>
-                <label className="flex items-center gap-2 px-3 py-2.5">
-                  <input type="checkbox" checked={value.mirror} onChange={(e) => set({ mirror: e.target.checked })} /> Des deux côtés (le droit en miroir)
-                </label>
+      {/* 1. Bibliothèque */}
+      <div>
+        <p className="label">Bibliothèque d'images</p>
+        <div className="flex flex-wrap gap-2">
+          {value.library.map((src) => {
+            const url = storageUrl('media', src);
+            const uses = usedCount(src);
+            return (
+              <div key={src} className="group relative h-20 w-20 overflow-hidden rounded-lg border border-borderlight bg-paper-warm">
+                {url && <img src={url} alt="" className="h-full w-full object-contain p-1" />}
+                {uses > 0 && (
+                  <span className="absolute bottom-1 left-1 rounded-full bg-gold px-1.5 text-[10px] font-medium text-white" title={`Utilisée sur ${uses} emplacement(s)`}>
+                    ×{uses}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeFromLibrary(src)}
+                  className="absolute right-1 top-1 rounded-full bg-white/90 p-1 text-red-600 shadow sm:hidden sm:group-hover:block"
+                  title="Retirer de la bibliothèque (et des emplacements)"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
               </div>
-              <p className="mt-1 text-[11px] text-ink-secondary">Site : en haut du premier bloc, en bas du dernier bloc.</p>
-            </div>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="label">Taille du cadre</label>
-              <div className="flex gap-1.5">
-                {([['sm', 'Petit'], ['md', 'Moyen'], ['lg', 'Grand']] as const).map(([id, label]) => (
-                  <button key={id} type="button" className={chip(value.size === id)} onClick={() => set({ size: id })}>{label}</button>
-                ))}
-              </div>
-              <p className="mt-1 text-[11px] text-ink-secondary">
-                {value.size === 'sm' ? '80 px sur téléphone, 112 px sur ordinateur' : value.size === 'md' ? '112 px sur téléphone, 176 px sur ordinateur' : '144 px sur téléphone, 240 px sur ordinateur'} (carré)
-              </p>
-            </div>
-            <div>
-              <label className="label">Opacité : {value.opacity}%</label>
-              <input type="range" min={30} max={100} step={5} value={value.opacity} onChange={(e) => set({ opacity: Number(e.target.value) })} className="w-full accent-gold" />
-            </div>
-          </div>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => pickFile(false)}
+            disabled={uploading}
+            className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-borderlight bg-paper-warm text-ink-secondary transition hover:border-gold hover:text-gold"
+          >
+            {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
+            <span className="text-[10px] font-medium">{uploading ? 'Envoi…' : 'Ajouter'}</span>
+          </button>
         </div>
+        <p className="mt-1 text-[11px] text-ink-secondary">
+          PNG transparent conseillé, carré 800 × 800 px, motif tourné vers le coin HAUT-GAUCHE (il est retourné
+          automatiquement vers chaque coin). Pour un bandeau : image large, ex. 1600 × 400 px.
+        </p>
+        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      </div>
 
-        {/* Aperçus : la page de garde et le site, chacun avec ses coins */}
-        <div className="space-y-3">
-          <p className="label">Aperçu</p>
-          <div className="flex justify-center gap-3">
-            <PreviewScreen label="Page de garde" value={value} top={top} hasImage={hasImage} showTop={value.introTop} showBottom={value.introBottom} />
-            <PreviewScreen label="Site" value={value} top={top} hasImage={hasImage} showTop={value.siteTop} showBottom={value.siteBottom} />
+      {/* 2. Aperçus cliquables */}
+      <div>
+        <p className="label">Emplacements — cliquez pour choisir</p>
+        <div className="flex flex-wrap justify-center gap-6">
+          {ZONES.map((z) => (
+            <PreviewScreen
+              key={z.id}
+              zone={z.id}
+              label={z.label}
+              note={z.note}
+              value={value}
+              selected={selected?.zone === z.id ? selected.slot : null}
+              onSelect={(slot) => setSelected({ zone: z.id, slot })}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* 3. Réglage de l'emplacement choisi */}
+      {selected ? (
+        <div className="space-y-3 rounded-xl border border-gold/40 bg-paper-cream p-4">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-sm font-medium text-ink">
+              {ZONES.find((z) => z.id === selected.zone)?.label} — {DECOR_SLOT_LABELS[selected.slot]}
+            </p>
+            <button type="button" onClick={() => setSelected(null)} className="text-ink-secondary hover:text-ink" title="Fermer">
+              <X className="h-4 w-4" />
+            </button>
           </div>
+
+          <div>
+            <p className="mb-1.5 text-xs text-ink-secondary">Image :</p>
+            <div className="flex flex-wrap gap-2">
+              {value.library.map((src) => {
+                const url = storageUrl('media', src);
+                const active = current?.src === src;
+                return (
+                  <button
+                    key={src}
+                    type="button"
+                    onClick={() => assign(src)}
+                    className={`h-14 w-14 overflow-hidden rounded-lg border-2 bg-white transition ${active ? 'border-gold' : 'border-borderlight hover:border-gold/50'}`}
+                    title="Poser cette image"
+                  >
+                    {url && <img src={url} alt="" className="h-full w-full object-contain p-0.5" />}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => pickFile(true)}
+                disabled={uploading}
+                className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-borderlight bg-white text-ink-secondary transition hover:border-gold hover:text-gold"
+                title="Envoyer une nouvelle image pour cet emplacement"
+              >
+                {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          {current ? (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-outline !py-1.5 text-xs" onClick={() => updateCurrent({ rotate: (((current.rotate + 90) % 360) as CornerRotation) })}>
+                <RotateCw className="h-3.5 w-3.5" /> Tourner d'un quart de tour{current.rotate ? ` (${current.rotate}°)` : ''}
+              </button>
+              <button type="button" className={`btn-outline !py-1.5 text-xs ${current.flipX ? '!border-gold !text-gold' : ''}`} onClick={() => updateCurrent({ flipX: !current.flipX })}>
+                <FlipHorizontal2 className="h-3.5 w-3.5" /> Miroir
+              </button>
+              <button type="button" className={`btn-outline !py-1.5 text-xs ${current.flipY ? '!border-gold !text-gold' : ''}`} onClick={() => updateCurrent({ flipY: !current.flipY })}>
+                <FlipVertical2 className="h-3.5 w-3.5" /> Retourner
+              </button>
+              {['tl', 'tr', 'bl', 'br'].includes(selected.slot) && (
+                <button type="button" className="btn-outline !py-1.5 text-xs" onClick={copyToCorners} title="Même image sur les 4 coins de cette zone, orientée vers chaque coin">
+                  Copier sur les 4 coins
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-outline !py-1.5 text-xs hover:!border-red-300 hover:!text-red-600"
+                onClick={() => onChange(setSlot(selected.zone, selected.slot, undefined))}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Retirer
+              </button>
+            </div>
+          ) : (
+            <p className="text-xs text-ink-secondary">Aucune image ici : choisissez-en une ci-dessus.</p>
+          )}
+        </div>
+      ) : (
+        <p className="rounded-lg bg-paper-warm px-3 py-2 text-xs text-ink-secondary">
+          Cliquez un emplacement en pointillés sur l'un des aperçus pour y poser une image.
+        </p>
+      )}
+
+      {/* Réglages communs */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label">Taille des cadres (coins et bords)</label>
+          <div className="flex gap-1.5">
+            {([['sm', 'Petit'], ['md', 'Moyen'], ['lg', 'Grand']] as const).map(([id, label]) => (
+              <button key={id} type="button" className={chip(value.size === id)} onClick={() => set({ size: id })}>{label}</button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-ink-secondary">
+            {value.size === 'sm' ? '80 px sur téléphone, 112 px sur ordinateur' : value.size === 'md' ? '112 px sur téléphone, 176 px sur ordinateur' : '144 px sur téléphone, 240 px sur ordinateur'} (carré). Les bandeaux prennent toute la largeur.
+          </p>
+        </div>
+        <div>
+          <label className="label">Opacité : {value.opacity}%</label>
+          <input type="range" min={30} max={100} step={5} value={value.opacity} onChange={(e) => set({ opacity: Number(e.target.value) })} className="w-full accent-gold" />
         </div>
       </div>
     </div>
   );
 }
+
+/** Position des zones cliquables sur l'écran d'aperçu (cadres de 3,5 rem). */
+const BOX_POS: Record<Exclude<DecorSlot, 'top' | 'bottom'>, string> = {
+  tl: 'left-0 top-0',
+  tc: 'left-1/2 top-0 -translate-x-1/2',
+  tr: 'right-0 top-0',
+  ml: 'left-0 top-1/2 -translate-y-1/2',
+  mr: 'right-0 top-1/2 -translate-y-1/2',
+  bl: 'bottom-0 left-0',
+  bc: 'bottom-0 left-1/2 -translate-x-1/2',
+  br: 'bottom-0 right-0',
+};
 
 function PreviewScreen({
+  zone,
   label,
+  note,
   value,
-  top,
-  hasImage,
-  showTop,
-  showBottom,
+  selected,
+  onSelect,
 }: {
+  zone: DecorZone;
   label: string;
+  note: string;
   value: CornersConfig;
-  top: string | null;
-  hasImage: boolean;
-  showTop: boolean;
-  showBottom: boolean;
+  selected: DecorSlot | null;
+  onSelect: (slot: DecorSlot) => void;
 }) {
+  const slots = value[zone];
+  const opacity = value.opacity / 100;
+  const ring = (slot: DecorSlot) =>
+    selected === slot ? 'outline outline-2 outline-gold bg-gold/10' : 'outline-dashed outline-1 outline-gold/40 hover:bg-gold/10';
+
+  const banner = (slot: 'top' | 'bottom') => {
+    const it = slots[slot];
+    const url = it ? storageUrl('media', it.src) : null;
+    return (
+      <button
+        type="button"
+        onClick={() => onSelect(slot)}
+        className={`absolute inset-x-0 z-[1] flex min-h-[1.25rem] justify-center ${slot === 'top' ? 'top-0 items-start' : 'bottom-0 items-end'} ${ring(slot)}`}
+        title={DECOR_SLOT_LABELS[slot]}
+      >
+        {url && it ? (
+          <img src={url} alt="" className="block h-auto w-full" style={{ opacity, transform: decorImageStyle(slot, it).transform }} />
+        ) : (
+          <span className="self-center text-[8px] uppercase tracking-wider text-gold/70">bandeau</span>
+        )}
+      </button>
+    );
+  };
+
   return (
     <div className="text-center">
-      <div className="relative h-52 w-28 overflow-hidden rounded-2xl border-4 border-ink/80 bg-paper-warm">
-        {!hasImage && (
-          <p className="absolute inset-0 flex items-center justify-center px-2 text-center text-[10px] text-ink-secondary">
-            Ajoutez une image
-          </p>
-        )}
-        {showTop && top && <PreviewBox src={top} pos="tl" rotation={value.rotateTop} opacity={value.opacity} />}
-        {showTop && top && value.mirror && <PreviewBox src={top} pos="tr" rotation={value.rotateTop} opacity={value.opacity} />}
-        {showBottom && top && <PreviewBox src={top} pos="bl" flipY rotation={value.rotateTop} opacity={value.opacity} />}
-        {showBottom && top && value.mirror && <PreviewBox src={top} pos="br" flipY rotation={value.rotateTop} opacity={value.opacity} />}
-        <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-display text-xs text-ink">Camille &amp; Jean</p>
+      <div className="relative h-80 w-44 overflow-hidden rounded-2xl border-4 border-ink/80 bg-paper-warm">
+        <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-display text-sm text-ink">Camille &amp; Jean</p>
+        {banner('top')}
+        {banner('bottom')}
+        {(Object.keys(BOX_POS) as (keyof typeof BOX_POS)[]).map((slot) => {
+          const it = slots[slot];
+          const url = it ? storageUrl('media', it.src) : null;
+          return (
+            <button
+              key={slot}
+              type="button"
+              onClick={() => onSelect(slot)}
+              className={`absolute z-[2] h-14 w-14 ${BOX_POS[slot]} ${ring(slot)}`}
+              title={DECOR_SLOT_LABELS[slot]}
+            >
+              {url && it && (
+                <img src={url} alt="" className="h-full w-full object-contain" style={{ opacity, ...decorImageStyle(slot, it) }} />
+              )}
+            </button>
+          );
+        })}
       </div>
-      <p className="mt-1 text-[11px] text-ink-secondary">{label}</p>
-    </div>
-  );
-}
-
-function RotateButton({ rotation, onClick }: { rotation: CornerRotation; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-borderlight bg-white px-3 py-1.5 text-xs font-medium text-ink-secondary transition hover:border-gold/50"
-    >
-      <RotateCw className="h-3.5 w-3.5" /> Tourner d'un quart de tour{rotation ? ` (${rotation}°)` : ''}
-    </button>
-  );
-}
-
-function PreviewBox({ src, pos, flipY = false, rotation, opacity }: { src: string; pos: 'tl' | 'tr' | 'bl' | 'br'; flipY?: boolean; rotation: CornerRotation; opacity: number }) {
-  const right = pos === 'tr' || pos === 'br';
-  const bottom = pos === 'bl' || pos === 'br';
-  return (
-    <div
-      className="pointer-events-none absolute h-14 w-14 outline-dashed outline-1 outline-gold/40"
-      style={{ top: bottom ? undefined : 0, bottom: bottom ? 0 : undefined, left: right ? undefined : 0, right: right ? 0 : undefined, opacity: opacity / 100 }}
-    >
-      <img
-        src={src}
-        alt=""
-        className="h-full w-full object-contain"
-        style={cornerImageStyle(pos, flipY, rotation)}
-      />
+      <p className="mt-1 text-xs font-medium text-ink">{label}</p>
+      <p className="text-[10px] text-ink-secondary">{note}</p>
     </div>
   );
 }

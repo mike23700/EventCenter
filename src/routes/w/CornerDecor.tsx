@@ -1,17 +1,14 @@
 import type { CSSProperties } from 'react';
 import { storageUrl } from '../../lib/media';
-import { cornerImageStyle, type CornerRotation, type CornersConfig } from '../../lib/siteOptions';
+import { decorImageStyle, type CornersConfig, type DecorSlot, type DecorSlots } from '../../lib/siteOptions';
 
 /**
- * Décors des coins (images envoyées dans Thème → Décors des coins).
- * Chaque image est posée dans un CADRE CARRÉ FIXE collé au coin (même
- * largeur et même hauteur, quelle que soit l'image) et ajustée sans
- * déformation (`object-fit: contain`), calée contre le coin :
- *   - haut-gauche : l'image telle quelle (orientée vers le coin haut-gauche) ;
- *   - haut-droit  : la même, en miroir horizontal ;
- *   - bas         : la même image, retournée verticalement ; à droite, en miroir.
- * Chaque image peut être tournée d'un quart de tour (Thème).
- * Le cadre ne capte jamais les clics (pointer-events: none).
+ * Décors (Thème → Décors) posés sur un bloc :
+ *   - coins et milieux de bord : un CADRE CARRÉ FIXE collé au coin ou au bord,
+ *     l'image y est ajustée sans déformation (`object-fit: contain`) et calée
+ *     contre son coin / son bord, après rotation et retournements ;
+ *   - bandeaux du haut / du bas : l'image en pleine largeur, à sa hauteur naturelle.
+ * Rien ne capte les clics (pointer-events: none).
  */
 
 const BOX: Record<CornersConfig['size'], string> = {
@@ -27,56 +24,67 @@ export const CORNER_MIN_H: Record<CornersConfig['size'], string> = {
   lg: 'min-h-[9rem] sm:min-h-[15rem]',
 };
 
-type Corner = 'tl' | 'tr' | 'bl' | 'br';
+/** Position du cadre dans le bloc. */
+const PLACE: Record<Exclude<DecorSlot, 'top' | 'bottom'>, CSSProperties> = {
+  tl: { top: 0, left: 0 },
+  tc: { top: 0, left: '50%', transform: 'translateX(-50%)' },
+  tr: { top: 0, right: 0 },
+  ml: { top: '50%', left: 0, transform: 'translateY(-50%)' },
+  mr: { top: '50%', right: 0, transform: 'translateY(-50%)' },
+  bl: { bottom: 0, left: 0 },
+  bc: { bottom: 0, left: '50%', transform: 'translateX(-50%)' },
+  br: { bottom: 0, right: 0 },
+};
 
 export default function CornerDecor({
   corners,
-  top,
-  bottom,
+  slots,
   className = '',
 }: {
   corners: CornersConfig;
-  top: boolean;
-  bottom: boolean;
+  /** Emplacements à afficher (voir decorAt). */
+  slots: DecorSlots;
   className?: string;
 }) {
-  const topSrc = storageUrl('media', corners.top || null);
-  const list: { pos: Corner; src: string; flipY: boolean; rotation: CornerRotation }[] = [];
-  if (top && topSrc) {
-    list.push({ pos: 'tl', src: topSrc, flipY: false, rotation: corners.rotateTop });
-    if (corners.mirror) list.push({ pos: 'tr', src: topSrc, flipY: false, rotation: corners.rotateTop });
-  }
-  if (bottom && topSrc) {
-    // Coins du bas : la même image, retournée (le motif pointe vers le coin bas).
-    list.push({ pos: 'bl', src: topSrc, flipY: true, rotation: corners.rotateTop });
-    if (corners.mirror) list.push({ pos: 'br', src: topSrc, flipY: true, rotation: corners.rotateTop });
-  }
-  if (list.length === 0) return null;
+  const entries = (Object.entries(slots) as [DecorSlot, NonNullable<DecorSlots[DecorSlot]>][])
+    .map(([slot, item]) => ({ slot, item, src: storageUrl('media', item.src) }))
+    .filter((e): e is typeof e & { src: string } => !!e.src);
+  if (entries.length === 0) return null;
+  const opacity = corners.opacity / 100;
 
   return (
     <>
-      {list.map(({ pos, src, flipY, rotation }) => {
-        const right = pos === 'tr' || pos === 'br';
-        const isBottom = pos === 'bl' || pos === 'br';
-        const box: CSSProperties = {
-          position: 'absolute',
-          top: isBottom ? undefined : 0,
-          bottom: isBottom ? 0 : undefined,
-          left: right ? undefined : 0,
-          right: right ? 0 : undefined,
-          opacity: corners.opacity / 100,
-        };
-        // L'image est calée dans le coin du cadre, tournée, puis retournée si
-        // besoin : le miroir horizontal la ramène contre le coin droit.
-        const img: CSSProperties = {
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          ...cornerImageStyle(pos, flipY, rotation),
-        };
+      {entries.map(({ slot, item, src }) => {
+        const look = decorImageStyle(slot, item);
+        if (slot === 'top' || slot === 'bottom') {
+          return (
+            <div
+              key={slot}
+              aria-hidden
+              data-decor
+              className={`pointer-events-none absolute inset-x-0 z-[1] select-none ${className}`}
+              style={{ [slot]: 0, opacity }}
+            >
+              <img src={src} alt="" draggable={false} loading="lazy" decoding="async" className="block h-auto w-full" style={{ transform: look.transform }} />
+            </div>
+          );
+        }
         return (
-          <div key={pos} aria-hidden className={`pointer-events-none z-[1] select-none ${BOX[corners.size]} ${className}`} style={box}>
-            <img src={src} alt="" draggable={false} loading="lazy" decoding="async" style={img} />
+          <div
+            key={slot}
+            aria-hidden
+            data-decor
+            className={`pointer-events-none absolute z-[1] select-none ${BOX[corners.size]} ${className}`}
+            style={{ ...PLACE[slot], opacity }}
+          >
+            <img
+              src={src}
+              alt=""
+              draggable={false}
+              loading="lazy"
+              decoding="async"
+              style={{ width: '100%', height: '100%', objectFit: 'contain', ...look }}
+            />
           </div>
         );
       })}

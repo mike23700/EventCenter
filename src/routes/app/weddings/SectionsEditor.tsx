@@ -7,6 +7,7 @@ import type { Wedding, Section, Json, SectionType } from '../../../types/databas
 import SectionContentEditor from './SectionContentEditor';
 import SectionStyleEditor from './SectionStyleEditor';
 import TextStylesEditor from './TextStylesEditor';
+import { readSectionAnim, SCROLL_ANIMS } from '../../../lib/scrollAnimations';
 
 const SECTION_LABELS: Record<string, string> = {
   cover: 'Photo de couverture',
@@ -261,6 +262,21 @@ export default function SectionsEditor() {
                     ? { ...s, content: { ...(s.content && typeof s.content === 'object' && !Array.isArray(s.content) ? s.content : {}), style } as unknown as Json }
                     : s)))}
                 />
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-borderlight px-4 py-3">
+                  <label className="text-sm font-semibold text-ink" htmlFor={`anim-${section.id}`}>Animation à l'apparition</label>
+                  <select
+                    id={`anim-${section.id}`}
+                    className="input !w-auto !py-1.5"
+                    value={readSectionAnim(section.content)}
+                    onChange={(e) => setSections((prev) => prev.map((s) => (s.id === section.id
+                      ? { ...s, content: { ...(s.content && typeof s.content === 'object' && !Array.isArray(s.content) ? s.content : {}), anim: e.target.value } as unknown as Json }
+                      : s)))}
+                  >
+                    <option value="auto">Celle du Thème</option>
+                    {SCROLL_ANIMS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+                  </select>
+                  <span className="text-xs text-ink-secondary">Quand le visiteur arrive sur cette section en faisant défiler.</span>
+                </div>
                 <TextStylesEditor
                   type={section.type}
                   content={section.content}

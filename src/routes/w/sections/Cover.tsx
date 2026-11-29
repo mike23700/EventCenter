@@ -7,7 +7,7 @@ import { asRecord, str, bool } from './types';
 import { Flower, Feather } from '../../../lib/templates';
 import FramedImage from '../FramedImage';
 import CornerDecor from '../CornerDecor';
-import { cornersAt, siteOptions } from '../../../lib/siteOptions';
+import { decorAt, siteOptions } from '../../../lib/siteOptions';
 import { useTextStyle } from '../../../lib/textStyles';
 import { gradientCss, readSectionStyle, SectionBackgroundContext, SectionPatternContext } from './sectionStyle';
 import { PATTERN_STYLE } from './shell';
@@ -36,8 +36,9 @@ function hhmm(iso: string): string {
 }
 
 /** Couverture : décors des coins en HAUT seulement (le bas du site est le pied de page). */
-function coverCorners(c: Parameters<typeof cornersAt>[0]) {
-  return cornersAt(c, 'cover');
+function coverCorners(c: Parameters<typeof decorAt>[0]) {
+  const slots = decorAt(c, 'cover');
+  return { slots, top: Object.keys(slots).length > 0 };
 }
 
 function scrollToSection(type: string) {
@@ -216,7 +217,7 @@ function PaperCover({
           <div aria-hidden className="absolute inset-0 -z-10" style={{ backgroundColor: bg.overlayColor, opacity: bg.overlay / 100 }} />
         </>
       )}
-      <CornerDecor corners={opts.corners} {...shown} />
+      <CornerDecor corners={opts.corners} slots={shown.slots} />
       <div className="relative z-[2] mx-auto max-w-2xl">
         <p className="tpl-body text-[11px] font-semibold uppercase tracking-[0.35em] sm:text-xs" style={{ color: palette.muted, ...ts('kicker') }}>
           {str(c, 'kicker') || 'Invitation au mariage de'}
@@ -295,7 +296,7 @@ function CoverShell({
       ) : !bgColor && !bgGradient ? (
         <div className="absolute inset-0 opacity-[0.08]" style={{ backgroundColor: palette.accent }} />
       ) : null}
-      <CornerDecor corners={opts.corners} {...shown} />
+      <CornerDecor corners={opts.corners} slots={shown.slots} />
 
       {/* Ornements spécifiques au template */}
       {id === 'florale' && (

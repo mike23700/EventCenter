@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Music, Volume2 } from 'lucide-react';
-import { storageUrl } from '../../lib/media';
+import { audioUrl } from '../../lib/music';
 import { INVITATION_OPENED_EVENT } from './EnvelopeIntro';
 
 /**
@@ -70,7 +70,7 @@ export default function AudioToggle({
     }
   }
 
-  const src = storageUrl('media', audioPath) ?? audioPath;
+  const src = audioUrl(audioPath) ?? audioPath;
 
   return (
     <>

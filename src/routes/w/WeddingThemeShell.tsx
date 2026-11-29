@@ -4,7 +4,8 @@ import { weddingTemplate, readThemeLook, patternBackground } from '../../lib/the
 import { DISPLAY_FONTS, BODY_FONTS } from '../../lib/format';
 import AudioToggle from './AudioToggle';
 import { storageUrl } from '../../lib/media';
-import { cornersAt, readCorners } from '../../lib/siteOptions';
+import { decorAt, readCorners } from '../../lib/siteOptions';
+import { musicCredit } from '../../lib/music';
 import CornerDecor, { CORNER_MIN_H } from './CornerDecor';
 
 /**
@@ -20,7 +21,8 @@ export default function WeddingThemeShell({ wedding, children }: { wedding: Wedd
   const accent = (theme['primaryColor'] as string) ?? '#C9A34A';
   // Décors des coins du bas du site : posés sur le dernier bloc (pied de page).
   const corners = readCorners(theme['corners']);
-  const footerCorners = cornersAt(corners, 'footer');
+  const footerSlots = decorAt(corners, 'footer');
+  const footerDecor = Object.keys(footerSlots).length > 0;
   const displayFont = (theme['displayFont'] as string) ?? '';
   const bodyFont = (theme['bodyFont'] as string) ?? '';
   const footerText = (theme['footerText'] as string) || '';
@@ -113,10 +115,10 @@ export default function WeddingThemeShell({ wedding, children }: { wedding: Wedd
         {children}
 
         <footer
-          className={`relative overflow-hidden border-t py-10 text-center text-sm ${footerCorners.bottom ? `flex items-center justify-center ${CORNER_MIN_H[corners.size]}` : ''}`}
+          className={`relative overflow-hidden border-t py-10 text-center text-sm ${footerDecor ? `flex flex-col items-center justify-center ${CORNER_MIN_H[corners.size]}` : ''} ${footerSlots.bottom ? 'pb-24 sm:pb-36' : ''}`}
           style={{ borderColor: border, color: muted }}
         >
-          <CornerDecor corners={corners} {...footerCorners} />
+          <CornerDecor corners={corners} slots={footerSlots} />
           <div className="relative z-[2]">
           {footerText ? (
             footerText
@@ -131,6 +133,9 @@ export default function WeddingThemeShell({ wedding, children }: { wedding: Wedd
             </>
           )}
           </div>
+          {musicCredit(wedding.audio_url) && (
+            <p className="relative z-[2] mx-auto mt-3 max-w-xl px-4 text-[10px] opacity-70">{musicCredit(wedding.audio_url)}</p>
+          )}
         </footer>
       </div>
     </div>

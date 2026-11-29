@@ -15,7 +15,8 @@ const MAX_W: Record<FrameConfig['size'], string> = {
 
 /**
  * Photo encadrée (commune à tous les modèles) : forme, proportions et taille
- * choisies par l'admin. `overlay` permet d'afficher un titre par-dessus.
+ * choisies par l'admin. Accepte aussi un GIF / WebP animé ou une courte
+ * vidéo MP4 / WebM (lue en boucle, sans son, comme une image animée). `overlay` permet d'afficher un titre par-dessus.
  */
 export default function FramedImage({
   src,
@@ -97,7 +98,12 @@ export default function FramedImage({
   return (
     <figure className={className} style={outer}>
       <div style={inner}>
-        <img src={src} alt={alt} loading="lazy" decoding="async" style={img} />
+        {/\.(mp4|webm|mov|m4v)$/i.test(src) ? (
+          // Courte vidéo utilisée comme image animée : en boucle, sans son.
+          <video src={src} autoPlay muted loop playsInline preload="metadata" aria-label={alt || undefined} style={img} />
+        ) : (
+          <img src={src} alt={alt} loading="lazy" decoding="async" style={img} />
+        )}
         {overlay}
       </div>
     </figure>
