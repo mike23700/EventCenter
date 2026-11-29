@@ -1,6 +1,6 @@
 # Mise à jour du 29 novembre 2026 — events.etan237.com
 
-Version : commit `688632b` (branche `main`, poussée sur GitHub).
+Version : commit `5807d0a` (branche `main`, poussée sur GitHub).
 Mise à jour **du site et de l'API uniquement** : **aucune migration de base**, aucune nouvelle dépendance serveur.
 
 > **Avant la mise en ligne** : dérouler en local `Guide_de_test_evenements_et_personnalisation.pdf`
@@ -49,6 +49,15 @@ Les mariages existants gardent exactement leurs textes.
 
 **Invités** : import d'une liste depuis Excel (.xlsx) ou CSV, avec aperçu ligne par ligne et doublons ignorés.
 
+**Rapidité et chargement**
+- Cache : à la 2ᵉ visite, le site, la galerie et le livre d'or s'affichent immédiatement (dernière version connue),
+  puis se mettent à jour en arrière-plan.
+- Shimmers (reflets animés) à la place des contenus pendant leur chargement, sur le site et dans l'admin ;
+  les images apparaissent en fondu.
+- Photos JPEG de plus de 600 Ko réduites avant l'envoi (2048 px, environ 300 à 600 Ko) ; métadonnées
+  (dont la position GPS) supprimées. Les photos déjà en ligne ne changent pas.
+- Cache navigateur : photos envoyées 1 an, musiques 30 jours ; bibliothèques du site gardées d'une mise à jour à l'autre.
+
 ---
 
 ## 2. Mise à jour automatique (méthode recommandée)
@@ -84,6 +93,9 @@ ces procédures sont inchangées.
 | 7 | Invités → « Importer » → `Invites_test_import.xlsx` sur un événement de test, puis supprimer les invités importés | Aperçu : 10 à importer, 2 ignorées |
 | 8 | Créer un événement « Baptême » de test, ouvrir son site, puis le supprimer | « Invitation au baptême de … » |
 | 9 | Partager un lien personnel sur WhatsApp | Aperçu « <prénom>, vous êtes invité(e) au mariage de … » |
+| 10 | Ouvrir la galerie d'un événement, recharger la page | 1ʳᵉ fois : shimmers puis photos en fondu ; 2ᵉ fois : affichage immédiat |
+| 11 | Depuis un téléphone, envoyer une photo dans la galerie, puis l'ouvrir en grand | Photo nette, dans le bon sens ; fichier d'environ 300 à 600 Ko (clic droit → Enregistrer, ou Gestionnaire de fichiers) |
+| 12 | Outils du navigateur (F12) → Réseau → recharger la galerie → cliquer une photo de `/uploads/` | En-tête `Cache-Control: public, max-age=31536000, immutable` |
 
 ---
 
