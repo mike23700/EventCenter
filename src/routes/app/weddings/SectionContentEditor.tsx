@@ -10,6 +10,7 @@ import { coverImageHint, locationImageHint } from '../../../lib/imageHints';
 import { clampWords, countWords, STORY_MAX_WORDS } from '../../../lib/wordLimits';
 import { GALLERY_LAYOUTS, readGalleryLayout } from '../../w/GalleryLayouts';
 import { MAX_ANIMATED_SECONDS, validateAnimatedImage } from '../../../lib/media';
+import { eventKind } from '../../../lib/eventKinds';
 
 export interface SectionContentEditorProps {
   type: string;
@@ -17,6 +18,8 @@ export interface SectionContentEditorProps {
   onChange: (content: Json) => void;
   /** Dossier Storage du mariage courant, ex: `weddings/<slug>` */
   folder?: string;
+  /** Type d'événement (weddings.event_type) : adapte libellés et exemples. */
+  eventType?: string | null;
 }
 
 function Field({
@@ -40,7 +43,10 @@ function Field({
  * Phase 4 : couverture avec upload, lieu + plan, compte à rebours,
  * partie mixte complète (texte / photo / vidéo / questionnaire).
  */
-export default function SectionContentEditor({ type, content, onChange, folder = 'uploads' }: SectionContentEditorProps) {
+export default function SectionContentEditor({ type, content, onChange, folder = 'uploads', eventType }: SectionContentEditorProps) {
+  // Libellés adaptés au type d'événement (mariage, baptême, anniversaire, deuil…).
+  const kind = eventKind(eventType);
+  const isWedding = kind.family === 'mariage';
   const record: Record<string, unknown> =
     content && typeof content === 'object' && !Array.isArray(content)
       ? (content as Record<string, unknown>)
@@ -131,7 +137,7 @@ export default function SectionContentEditor({ type, content, onChange, folder =
             </Field>
             {str('layout') === 'paper' && (
               <>
-                <Field label="Petite ligne au-dessus des noms"><input className="input" value={str('kicker')} onChange={(e) => set('kicker', e.target.value)} placeholder="Invitation au mariage de" /></Field>
+                <Field label="Petite ligne au-dessus des noms"><input className="input" value={str('kicker')} onChange={(e) => set('kicker', e.target.value)} placeholder={kind.kicker} /></Field>
                 <div>
                   <label className="label">Cadre de la photo (sous les noms)</label>
                   <FrameOptions value={frame('photo_frame', { style: 'soft', ratio: '3:4', size: 'md' })} onChange={(v) => set('photo_frame', v)} />
@@ -166,14 +172,14 @@ export default function SectionContentEditor({ type, content, onChange, folder =
             </div>
           </div>
           <div>
-            <label className="label">Noms des mariés</label>
+            <label className="label">{isWedding ? 'Noms des mariés' : 'Noms affichés'}</label>
             <label className="flex items-center gap-2 text-sm text-ink-secondary">
               <input
                 type="checkbox"
                 checked={bool('show_names', true)}
                 onChange={(e) => set('show_names', e.target.checked)}
               />
-              Afficher les noms des mariés sur la couverture
+              Afficher {isWedding ? 'les noms des mariés' : 'les noms'} sur la couverture
             </label>
           </div>
         </div>
@@ -192,7 +198,7 @@ export default function SectionContentEditor({ type, content, onChange, folder =
     case 'save_the_date':
       return (
         <div className="space-y-4">
-          <Field label="Date du mariage (calendrier)">
+          <Field label={`Date de l'événement (calendrier)`}>
             <input
               type="datetime-local"
               className="input"
@@ -302,7 +308,7 @@ export default function SectionContentEditor({ type, content, onChange, folder =
                 <div className="space-y-3">
                   <div>
                     <label className="label">Mot des familles (facultatif)</label>
-                    <RichTextarea value={str('intro')} onChange={(v) => set('intro', v)} placeholder="Les familles **Kouokam** & **Fopoussi** ont l'honneur de vous inviter à ce mariage" className="min-h-16" />
+                    <RichTextarea value={str('intro')} onChange={(v) => set('intro', v)} placeholder={isWedding ? "Les familles **Kouokam** & **Fopoussi** ont l'honneur de vous inviter à ce mariage" : `La famille **Kouokam** a l'honneur de vous inviter ${kind.inviteTo} …`} className="min-h-16" />
                   </div>
                   <div className="flex flex-wrap items-center gap-4">
                     <label className="flex items-center gap-2 text-xs text-ink-secondary">
@@ -391,7 +397,7 @@ export default function SectionContentEditor({ type, content, onChange, folder =
           </div>
 
           <div>
-            <p className="mb-2 text-sm font-semibold text-ink">Les récits <span className="font-normal text-ink-secondary">— idéalement deux, un par marié(e) : photo et extrait en alternance, « Voir plus » ouvre le récit complet</span></p>
+            <p className="mb-2 text-sm font-semibold text-ink">Les récits <span className="font-normal text-ink-secondary">— {isWedding ? 'idéalement deux, un par marié(e)' : 'un ou plusieurs récits'} : photo et extrait en alternance, « Voir plus » ouvre le récit complet</span></p>
             <ListEditor
               items={voices}
               onChange={(v) => set('voices', v)}
@@ -414,7 +420,7 @@ export default function SectionContentEditor({ type, content, onChange, folder =
                         <input className="input" value={(v.name as string) ?? ''} onChange={(e) => update({ ...v, name: e.target.value })} placeholder="Lyzette" />
                       </Field>
                       <Field label="Petite mention (optionnel)">
-                        <input className="input" value={(v.label as string) ?? ''} onChange={(e) => update({ ...v, label: e.target.value })} placeholder="raconte · sa version · la mariée" />
+                        <input className="input" value={(v.label as string) ?? ''} onChange={(e) => update({ ...v, label: e.target.value })} placeholder={isWedding ? 'raconte · sa version · la mariée' : 'raconte · un souvenir'} />
                       </Field>
                     </div>
                     <div>
@@ -741,7 +747,7 @@ export default function SectionContentEditor({ type, content, onChange, folder =
         <div className="space-y-4">
           <Field label="Titre"><input className="input" value={str('title')} onChange={(e) => set('title', e.target.value)} placeholder="Témoignages" /></Field>
           <Field label="Message d'introduction">
-            <textarea className="input min-h-16" value={str('intro')} onChange={(e) => set('intro', e.target.value)} placeholder="Laissez un petit mot aux mariés." />
+            <textarea className="input min-h-16" value={str('intro')} onChange={(e) => set('intro', e.target.value)} placeholder={`Laissez un petit mot ${kind.hostsTo}.`} />
           </Field>
           <label className="flex items-center gap-2 text-sm text-ink">
             <input type="checkbox" checked={bool('auto_publish')} onChange={(e) => set('auto_publish', e.target.checked)} />

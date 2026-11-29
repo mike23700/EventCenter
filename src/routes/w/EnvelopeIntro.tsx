@@ -3,6 +3,8 @@ import type { AmbientKind, TemplateDef } from '../../lib/templates';
 import AmbientPetals from './AmbientPetals';
 import CornerDecor from './CornerDecor';
 import { decorAt, type CornersConfig } from '../../lib/siteOptions';
+import { eventKind } from '../../lib/eventKinds';
+import { usePublicWedding } from './publicContext';
 
 export const INVITATION_OPENED_EVENT = 'etan:invitation-opened';
 
@@ -58,6 +60,7 @@ export default function EnvelopeIntro({
 }) {
   const [phase, setPhase] = useState<Phase>('closed');
   const { palette } = tpl;
+  const envelopeLabel = eventKind(usePublicWedding().eventType).envelopeLabel;
   // Contraste garanti quel que soit le modèle (certains ont un « ink » clair,
   // ex. Royal) : fond = la plus foncée des deux couleurs, texte = la plus
   // claire ; l'enveloppe prend la teinte claire pour se détacher du fond.
@@ -149,7 +152,7 @@ export default function EnvelopeIntro({
       <div className="etan-env relative z-10" style={{ ['--paper' as string]: paper, ['--gold' as string]: accent }}>
         {/* Carte d'invitation (sort au moment de l'ouverture) */}
         <div className={`etan-env-card ${opening ? 'etan-env-card-out' : ''}`} style={{ backgroundColor: palette.background, borderColor: `${accent}66` }}>
-          <p className="tpl-body text-[10px] uppercase tracking-[0.3em]" style={{ color: palette.muted }}>Le mariage de</p>
+          <p className="tpl-body text-[10px] uppercase tracking-[0.3em]" style={{ color: palette.muted }}>{envelopeLabel}</p>
           <p className="mt-2 font-display tpl-display text-2xl leading-tight" style={{ color: palette.ink }}>{couple}</p>
           <span className="mx-auto mt-3 block h-px w-12" style={{ backgroundColor: accent }} />
         </div>

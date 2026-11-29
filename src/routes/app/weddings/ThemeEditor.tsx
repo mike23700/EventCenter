@@ -7,7 +7,8 @@ import { DISPLAY_FONTS, BODY_FONTS } from '../../../lib/format';
 import { TEMPLATE_DEFS, getTemplate } from '../../../lib/templates';
 import { uploadFile, deleteFile, validateAudioFile } from '../../../lib/media';
 import MediaUploader from '../../../components/MediaUploader';
-import { DEFAULT_INVITE_MESSAGE, coupleInitials, invitationTheme } from '../../../lib/invitation';
+import { defaultInviteMessage, coupleInitials, invitationTheme } from '../../../lib/invitation';
+import { eventKind } from '../../../lib/eventKinds';
 import { AMBIENT_CHOICES, siteOptions, type CornersConfig, type IntroConfig } from '../../../lib/siteOptions';
 import { readThemeLook, type ThemeLook } from '../../../lib/themeLook';
 import LookEditor from '../../../components/LookEditor';
@@ -76,6 +77,8 @@ export default function ThemeEditor() {
     (themeRecord(wedding.theme)['bodyFontScale'] as number) ?? 1,
   );
   const initialInv = invitationTheme(wedding.theme);
+  const kind = eventKind(wedding.event_type);
+  const DEFAULT_INVITE_MESSAGE = defaultInviteMessage(wedding.event_type);
   const initialOpts = siteOptions(wedding.theme, getTemplate(wedding.template));
   const [intro, setIntro] = useState<IntroConfig>(initialOpts.intro);
   const setIntroField = (patch: Partial<IntroConfig>) => setIntro((prev) => ({ ...prev, ...patch }));
@@ -479,7 +482,7 @@ export default function ThemeEditor() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <label className="label">Petite ligne au-dessus</label>
-                  <input className="input" value={intro.kicker} onChange={(e) => setIntroField({ kicker: e.target.value })} placeholder="Invitation au mariage de" />
+                  <input className="input" value={intro.kicker} onChange={(e) => setIntroField({ kicker: e.target.value })} placeholder={kind.kicker} />
                 </div>
                 <div>
                   <label className="label">Titre (vide = noms du couple)</label>

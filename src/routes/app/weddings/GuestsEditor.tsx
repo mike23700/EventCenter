@@ -18,7 +18,7 @@ function GuestInviteActions({ wedding, guest }: { wedding: Wedding; guest: Guest
     nom: guest.name,
     couple: coupleLabel(wedding),
     lien: link,
-  });
+  }, wedding.event_type);
 
   async function copy() {
     try {
@@ -399,7 +399,7 @@ export default function GuestsEditor() {
         categories.find((c) => c.id === g.category)?.label ?? '',
         guestRef(g.qr_token),
         link,
-        buildInviteMessage(tpl, { nom: g.name, couple, lien: link }),
+        buildInviteMessage(tpl, { nom: g.name, couple, lien: link }, wedding.event_type),
       ]);
     }
     // BOM UTF-8 + « ; » : s'ouvre correctement dans Excel en français.

@@ -5,7 +5,7 @@ import { useAuth } from '../../lib/auth-context';
 
 const nav = [
   { to: '/admin', end: true, label: 'Tableau de bord', icon: LayoutDashboard },
-  { to: '/admin/weddings', end: false, label: 'Mariages', icon: Users },
+  { to: '/admin/weddings', end: false, label: 'Événements', icon: Users },
 ];
 
 /**

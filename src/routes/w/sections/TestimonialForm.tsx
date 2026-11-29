@@ -3,6 +3,7 @@ import { Send } from 'lucide-react';
 import { db } from '../../../lib/db';
 import type { TemplateDef } from '../../../lib/templates';
 import { clampWords, countWords, TESTIMONIAL_MAX_WORDS } from '../../../lib/wordLimits';
+import { eventKind } from '../../../lib/eventKinds';
 
 /**
  * Formulaire de dépôt d'un témoignage — mis en attente de modération.
@@ -11,12 +12,15 @@ import { clampWords, countWords, TESTIMONIAL_MAX_WORDS } from '../../../lib/word
  */
 export default function TestimonialForm({
   weddingId,
+  eventType,
   accent,
   tpl,
   autoPublish = false,
   onSent,
 }: {
   weddingId: string;
+  /** Type d'événement : « Votre message pour les mariés / la famille… ». */
+  eventType?: string | null;
   accent: string;
   tpl: TemplateDef;
   /** Livre d'or en publication immédiate (option de la section). */
@@ -69,7 +73,7 @@ export default function TestimonialForm({
           />
           <textarea
             className="input min-h-24"
-            placeholder="Votre message pour les mariés…"
+            placeholder={`Votre message ${eventKind(eventType).hostsTo}…`}
             value={text}
             onChange={(e) => setText(clampWords(e.target.value, TESTIMONIAL_MAX_WORDS))}
             style={{ backgroundColor: palette.background, borderColor: palette.border, color: palette.text }}

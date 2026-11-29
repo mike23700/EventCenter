@@ -115,7 +115,7 @@ export default function WeddingPublic() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-paper-warm px-6 text-center">
         <p className="font-display text-4xl font-bold text-gold">Ce lien n'est pas disponible.</p>
-        <p className="mt-2 text-ink-secondary">Le mariage est peut-être inactif ou hors période d'accès.</p>
+        <p className="mt-2 text-ink-secondary">L'événement est peut-être inactif ou hors période d'accès.</p>
         <Link to="/" className="btn-primary mt-6">Accueil</Link>
       </div>
     );
@@ -154,7 +154,7 @@ export default function WeddingPublic() {
   }
 
   return (
-    <PublicWeddingContext.Provider value={{ invitedGuest: guest, couple, dateLabel, tpl, linkCode: share.link?.code ?? null }}>
+    <PublicWeddingContext.Provider value={{ invitedGuest: guest, couple, dateLabel, tpl, linkCode: share.link?.code ?? null, eventType: wedding.event_type ?? null }}>
       {envelopeVisible && (
         <div style={{ ['--w-font' as string]: tpl.fonts.display, overflowWrap: 'anywhere' }}>
           <IntroScreen

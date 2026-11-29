@@ -31,12 +31,12 @@ export default function WeddingsList() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="font-display text-2xl font-bold text-ink">Mariages</h1>
+          <h1 className="font-display text-2xl font-bold text-ink">Événements</h1>
           <p className="text-sm text-ink-secondary">Comptes clients et sites évènementiels</p>
         </div>
         <Link to="/admin/weddings/new" className="btn-primary">
           <Plus className="h-4 w-4" />
-          Nouveau mariage
+          Nouvel événement
         </Link>
       </div>
 
@@ -46,7 +46,7 @@ export default function WeddingsList() {
       {!loading && !error && weddings.length === 0 && (
         <div className="card text-center">
           <Heart className="mx-auto mb-3 h-8 w-8 text-gold/40" />
-          <p className="text-ink-secondary">Aucun mariage pour le moment.</p>
+          <p className="text-ink-secondary">Aucun événement pour le moment.</p>
         </div>
       )}
 
@@ -55,7 +55,7 @@ export default function WeddingsList() {
           <table className="w-full min-w-[640px] text-left text-sm">
             <thead className="border-b border-borderlight bg-paper-cream text-xs uppercase tracking-wide text-ink-secondary">
               <tr>
-                <th className="px-4 py-3">Mariage</th>
+                <th className="px-4 py-3">Événement</th>
                 <th className="px-4 py-3">Lien</th>
                 <th className="px-4 py-3">Période d’accès</th>
                 <th className="px-4 py-3">Statut</th>
@@ -71,7 +71,7 @@ export default function WeddingsList() {
                     </Link>
                     {w.secondary_name && <span className="text-ink-secondary"> &amp; {w.secondary_name}</span>}
                     <div className="text-xs text-ink-secondary">
-                      {w.template} · {w.event_type ?? 'Évènement'}
+                      {w.template} · {w.event_type ?? 'Mariage'}
                     </div>
                     {w.client_email && (
                       <div className="text-xs text-ink-secondary">{w.client_email}</div>

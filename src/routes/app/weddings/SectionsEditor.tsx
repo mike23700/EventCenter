@@ -248,6 +248,7 @@ export default function SectionsEditor() {
               <div className="mt-4 space-y-3 border-t border-borderlight pt-4">
                 <SectionContentEditor
                   type={section.type}
+                  eventType={wedding.event_type}
                   content={section.content}
                   folder={`weddings/${wedding.slug}`}
                   onChange={(content) => setSections((prev) => prev.map((s) => (s.id === section.id ? { ...s, content } : s)))}

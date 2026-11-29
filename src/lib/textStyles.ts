@@ -36,7 +36,7 @@ export interface TextSlot {
 export const TEXT_SLOTS: Record<string, TextSlot[]> = {
   cover: [
     { id: 'kicker', label: 'Petite ligne au-dessus des noms' },
-    { id: 'names', label: 'Noms des mariés' },
+    { id: 'names', label: 'Noms (titre principal)' },
     { id: 'date', label: 'Date courte' },
     { id: 'tagline', label: 'Phrase des familles' },
     { id: 'date_block', label: 'Bloc date (jour, chiffre, mois)' },

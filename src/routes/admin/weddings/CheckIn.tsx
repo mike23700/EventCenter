@@ -30,7 +30,7 @@ export default function CheckIn() {
 
   if (loading) return <p className="text-ink-secondary">Chargement…</p>;
   if (error) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>;
-  if (!wedding) return <p className="text-ink-secondary">Mariage introuvable.</p>;
+  if (!wedding) return <p className="text-ink-secondary">Événement introuvable.</p>;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">

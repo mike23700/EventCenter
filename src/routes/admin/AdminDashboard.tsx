@@ -34,7 +34,7 @@ export default function AdminDashboard() {
         <h1 className="font-display text-2xl font-bold text-ink">Tableau de bord</h1>
         <Link to="/admin/weddings/new" className="btn-primary">
           <Heart className="h-4 w-4" />
-          Nouveau mariage
+          Nouvel événement
         </Link>
       </div>
 
@@ -45,7 +45,7 @@ export default function AdminDashboard() {
               <Heart className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm text-ink-secondary">Mariages</p>
+              <p className="text-sm text-ink-secondary">Événements</p>
               <p className="text-2xl font-bold text-ink">{weddings.length}</p>
             </div>
           </div>
@@ -75,12 +75,12 @@ export default function AdminDashboard() {
       </div>
 
       <div className="card">
-        <h2 className="mb-4 font-semibold text-ink">Derniers mariages</h2>
+        <h2 className="mb-4 font-semibold text-ink">Derniers événements</h2>
         {loading && <p className="text-sm text-ink-secondary">Chargement…</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}
         {!loading && !error && weddings.length === 0 && (
           <p className="text-sm text-ink-secondary">
-            Aucun mariage. <Link to="/admin/weddings/new" className="text-gold underline">Créez le premier client.</Link>
+            Aucun événement. <Link to="/admin/weddings/new" className="text-gold underline">Créez le premier client.</Link>
           </p>
         )}
         {!loading && !error && weddings.length > 0 && (

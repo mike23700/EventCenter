@@ -42,7 +42,7 @@ export default function WeddingDetail() {
 
   if (loading) return <p className="text-ink-secondary">Chargement…</p>;
   if (error) return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>;
-  if (!wedding) return <p className="text-ink-secondary">Mariage introuvable.</p>;
+  if (!wedding) return <p className="text-ink-secondary">Événement introuvable.</p>;
 
   const publicUrl = weddingPublicUrl(wedding.slug);
   // Si `access_end` n'est pas défini manuellement, le lien expire tout seul
@@ -108,7 +108,7 @@ export default function WeddingDetail() {
         <div className="rounded-2xl border border-gold/40 bg-gold/5 p-4">
           <div className="mb-1 flex items-center gap-2 font-semibold text-ink">
             <User className="h-4 w-4 text-gold" />
-            Compte client créé — à transmettre aux mariés
+            Compte client créé — à transmettre au client
           </div>
           <p className="text-sm text-ink-secondary">
             Ils se connectent sur <span className="font-mono">/login</span> puis configurent leur site.
@@ -124,7 +124,7 @@ export default function WeddingDetail() {
         <dl className="grid gap-4 sm:grid-cols-2">
           <div><dt className="text-xs uppercase tracking-wide text-ink-secondary">Statut</dt><dd>{wedding.is_active ? <span className="badge-green">Actif</span> : <span className="badge-red">Inactif</span>}</dd></div>
           <div><dt className="text-xs uppercase tracking-wide text-ink-secondary">Accès</dt><dd>{canAccess ? <span className="badge-green">Lien accessible</span> : <span className="badge-amber">Hors période / inactive</span>}</dd></div>
-          <div><dt className="text-xs uppercase tracking-wide text-ink-secondary">Type d'évènement</dt><dd>{wedding.event_type ?? 'Évènement'}</dd></div>
+          <div><dt className="text-xs uppercase tracking-wide text-ink-secondary">Type d'évènement</dt><dd>{wedding.event_type ?? 'Mariage'}</dd></div>
           <div><dt className="text-xs uppercase tracking-wide text-ink-secondary">Template</dt><dd>{wedding.template}</dd></div>
           {wedding.client_email && (
             <div>

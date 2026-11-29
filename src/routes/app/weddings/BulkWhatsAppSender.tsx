@@ -57,7 +57,7 @@ export default function BulkWhatsAppSender({
 
   const template = invitationTheme(wedding.theme).inviteMessage;
   const couple = coupleLabel(wedding);
-  const messageFor = (g: Guest) => buildInviteMessage(template, { nom: g.name, couple, lien: personalInviteUrl(wedding.slug, g) });
+  const messageFor = (g: Guest) => buildInviteMessage(template, { nom: g.name, couple, lien: personalInviteUrl(wedding.slug, g) }, wedding.event_type);
 
   function markSent(g: Guest) {
     const next = { ...sentRef.current, [g.id]: new Date().toISOString() };

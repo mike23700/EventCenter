@@ -2,6 +2,7 @@ import fs from 'fs';
 import type { Request, Response, NextFunction } from 'express';
 import { pool } from '../db';
 import { GUEST_CODE_RE, LINK_CODE_RE } from '../shortCode';
+import { eventWording } from '../eventWording';
 
 /**
  * Aperçu des liens partagés (WhatsApp, Facebook, SMS…) pour /w/:slug.
@@ -61,7 +62,7 @@ export function weddingPreviewHandler(indexPath: string) {
       const html = readIndex(indexPath);
       const slug = String(req.params.slug ?? '');
       const { rows } = await pool.query(
-        `select w.id, w.name, w.secondary_name, w.cover_image, w.logo, w.theme
+        `select w.id, w.name, w.secondary_name, w.cover_image, w.logo, w.theme, w.event_type
            from weddings w where w.slug = $1 and ${ACCESSIBLE} limit 1`,
         [slug],
       );
@@ -123,7 +124,8 @@ export function weddingPreviewHandler(indexPath: string) {
         );
         if (g[0]?.name) {
           const first = String(g[0].name).trim().split(/\s+/)[0];
-          title = `${first}, vous êtes invité(e) au mariage de ${couple}`;
+          const wording = eventWording(w.event_type);
+          title = `${first}, vous êtes ${wording.verb} ${wording.inviteTo} ${couple}`;
           description = dateLabel
             ? `${dateLabel}. Votre invitation personnelle et votre pass d'entrée vous attendent.`
             : "Votre invitation personnelle et votre pass d'entrée vous attendent.";

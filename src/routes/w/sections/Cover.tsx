@@ -12,6 +12,7 @@ import { useTextStyle } from '../../../lib/textStyles';
 import { gradientCss, readSectionStyle, SectionBackgroundContext, SectionPatternContext } from './sectionStyle';
 import { PATTERN_STYLE } from './shell';
 import { useContext } from 'react';
+import { eventKind } from '../../../lib/eventKinds';
 
 /**
  * Section « cover » : couverture du site.
@@ -220,7 +221,7 @@ function PaperCover({
       <CornerDecor corners={opts.corners} slots={shown.slots} />
       <div className="relative z-[2] mx-auto max-w-2xl">
         <p className="tpl-body text-[11px] font-semibold uppercase tracking-[0.35em] sm:text-xs" style={{ color: palette.muted, ...ts('kicker') }}>
-          {str(c, 'kicker') || 'Invitation au mariage de'}
+          {str(c, 'kicker') || eventKind(wedding.event_type).kicker}
         </p>
         {showNames && (
           <h1 className="mt-4 font-display tpl-display text-5xl leading-[1.05] sm:text-7xl" style={{ color: palette.ink, fontFamily: script, ...ts('names') }}>

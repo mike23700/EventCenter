@@ -7,6 +7,8 @@ import EnvelopeIntro, { INVITATION_OPENED_EVENT } from './EnvelopeIntro';
 import AmbientPetals from './AmbientPetals';
 import CornerDecor from './CornerDecor';
 import { decorAt } from '../../lib/siteOptions';
+import { eventKind } from '../../lib/eventKinds';
+import { usePublicWedding } from './publicContext';
 
 /**
  * Page de garde du site public (facultative, réglée dans Thème) :
@@ -36,6 +38,7 @@ export default function IntroScreen({
   onDone: () => void;
 }) {
   const intro = options.intro;
+  const kind = eventKind(usePublicWedding().eventType);
   const media = storageUrl('media', intro.media || null);
   const title = intro.title || couple;
   const subtitle = intro.subtitle || dateLabel;
@@ -50,7 +53,7 @@ export default function IntroScreen({
         guestName={guestName}
         color={intro.color}
         tagline={intro.tagline}
-        kicker={intro.kicker || 'Invitation au mariage de'}
+        kicker={intro.kicker || kind.kicker}
         title={title}
         subtitle={subtitle}
         buttonLabel={intro.button}
@@ -67,7 +70,7 @@ export default function IntroScreen({
       tpl={tpl}
       accent={accent}
       options={options}
-      kicker={intro.kicker || 'Invitation au mariage de'}
+      kicker={intro.kicker || kind.kicker}
       title={title}
       subtitle={subtitle}
       button={intro.button || "Ouvrir l'invitation"}

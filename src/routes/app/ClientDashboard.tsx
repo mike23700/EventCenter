@@ -40,9 +40,9 @@ export default function ClientDashboard() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold text-ink">Vos mariages</h1>
+        <h1 className="font-display text-2xl font-bold text-ink">Vos événements</h1>
         <p className="text-sm text-ink-secondary">
-          Sélectionnez un mariage pour configurer son site (sections, thème, programme).
+          Sélectionnez un événement pour configurer son site (sections, thème, programme).
         </p>
       </div>
 
@@ -50,7 +50,7 @@ export default function ClientDashboard() {
         <div className="card text-center">
           <Heart className="mx-auto mb-3 h-8 w-8 text-gold/40" />
           <p className="text-ink-secondary">
-            Aucun mariage n'est encore rattaché à votre compte.
+            Aucun événement n'est encore rattaché à votre compte.
             Contactez l'organisateur si besoin.
           </p>
         </div>

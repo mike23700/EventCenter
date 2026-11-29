@@ -7,6 +7,7 @@ import { asRecord, str, bool } from './types';
 import { SectionShell } from './shell';
 import TestimonialForm from './TestimonialForm';
 import { useTextStyle } from '../../../lib/textStyles';
+import { eventKind } from '../../../lib/eventKinds';
 
 /**
  * Section « Témoignages » : formulaire de dépôt et bouton vers la page
@@ -16,7 +17,7 @@ import { useTextStyle } from '../../../lib/textStyles';
 export default function Testimonials({ content, accent, tpl, wedding }: SectionProps) {
   const c = asRecord(content);
   const title = str(c, 'title') || 'Témoignages';
-  const intro = str(c, 'intro') || 'Laissez un petit mot aux mariés.';
+  const intro = str(c, 'intro') || `Laissez un petit mot ${eventKind(wedding.event_type).hostsTo}.`;
   const { palette } = tpl;
   const ts = useTextStyle();
 
@@ -56,6 +57,7 @@ export default function Testimonials({ content, accent, tpl, wedding }: SectionP
         <div className="mt-8">
           <TestimonialForm
             weddingId={wedding.id}
+            eventType={wedding.event_type}
             accent={accent}
             tpl={tpl}
             autoPublish={autoPublish}

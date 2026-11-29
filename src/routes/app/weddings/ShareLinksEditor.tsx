@@ -9,8 +9,8 @@ import type { ShareLink, Wedding, WeddingEvent } from '../../../types/database';
 import {
   buildShareMessage,
   coupleLabel,
-  DEFAULT_LINK_MESSAGE,
-  DEFAULT_SHARE_MESSAGE,
+  defaultLinkMessage,
+  defaultShareMessage,
   joinNames,
   shortUrl,
   whatsappLink,
@@ -74,6 +74,9 @@ export default function ShareLinksEditor() {
   const [saving, setSaving] = useState(false);
 
   const couple = coupleLabel(wedding);
+  // Messages par défaut selon le type d'événement (mariage, baptême, deuil…).
+  const DEFAULT_SHARE_MESSAGE = defaultShareMessage(wedding.event_type);
+  const DEFAULT_LINK_MESSAGE = defaultLinkMessage(wedding.event_type);
   const generalUrl = weddingPublicUrl(wedding.slug);
   const savedGeneral = typeof themeRecord(wedding.theme).shareMessage === 'string' ? (themeRecord(wedding.theme).shareMessage as string) : '';
   const [generalMessage, setGeneralMessage] = useState(savedGeneral.trim() || DEFAULT_SHARE_MESSAGE);

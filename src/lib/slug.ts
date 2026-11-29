@@ -16,7 +16,7 @@ export function slugify(input: string): string {
 /** Slug à partir des mariés, fallback sur un identifiant court si vide. */
 export function weddingSlugFromNames(name: string, secondaryName?: string): string {
   const base = slugify([name, secondaryName].filter(Boolean).join('-'));
-  return base || `mariage-${Math.random().toString(36).slice(2, 7)}`;
+  return base || `evenement-${Math.random().toString(36).slice(2, 7)}`;
 }
 
 export function randomString(length = 8): string {

@@ -15,6 +15,8 @@ export interface PublicWeddingContextValue {
   tpl: TemplateDef | null;
   /** Lien de partage par étape ouvert (inscription limitée à ses étapes). */
   linkCode: string | null;
+  /** Type d'événement (mariage, baptême, deuil…) : adapte les textes par défaut. */
+  eventType: string | null;
 }
 
 export const PublicWeddingContext = createContext<PublicWeddingContextValue>({
@@ -23,6 +25,7 @@ export const PublicWeddingContext = createContext<PublicWeddingContextValue>({
   dateLabel: '',
   tpl: null,
   linkCode: null,
+  eventType: null,
 });
 
 export function usePublicWedding(): PublicWeddingContextValue {

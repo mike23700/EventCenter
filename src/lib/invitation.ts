@@ -1,6 +1,7 @@
 import { fetchPass, type PublicPass } from './publicApi';
 import { weddingPublicUrl } from './format';
 import type { Json } from '../types/database';
+import { eventKind } from './eventKinds';
 
 /**
  * Invitation personnalisée : chaque invité reçoit un lien unique. Depuis la
@@ -49,11 +50,42 @@ export function whatsappLink(phone: string | null | undefined, text: string): st
 export const DEFAULT_INVITE_MESSAGE =
   "Bonjour {nom} 🌸\n\nVous êtes invité(e) au mariage de {couple}.\nVoici votre invitation personnelle :\n{lien}\n\nAu plaisir de vous y voir !";
 
+/**
+ * Messages par défaut selon le type d'événement (baptême, anniversaire,
+ * deuil…) ; pour un mariage, ce sont exactement les messages ci-dessus.
+ */
+function greeting(eventType: string | null | undefined, nom?: string): string {
+  const k = eventKind(eventType);
+  return `Bonjour${nom ? ` ${nom}` : ''}${k.family === 'deuil' ? '' : ' 🌸'}`;
+}
+
+export function defaultInviteMessage(eventType?: string | null): string {
+  const k = eventKind(eventType);
+  if (k.label === 'Mariage') return DEFAULT_INVITE_MESSAGE;
+  const verb = k.family === 'deuil' ? 'convié(e)' : 'invité(e)';
+  return `${greeting(eventType, '{nom}')}\n\nVous êtes ${verb} ${k.inviteTo} {couple}.\nVoici votre invitation personnelle :\n{lien}\n\n${k.closing}`;
+}
+
+export function defaultShareMessage(eventType?: string | null): string {
+  const k = eventKind(eventType);
+  if (k.label === 'Mariage') return DEFAULT_SHARE_MESSAGE;
+  const verb = k.family === 'deuil' ? 'convié(e)' : 'invité(e)';
+  return `${greeting(eventType)}\n\nVous êtes ${verb} ${k.inviteTo} {couple}.\nToutes les informations et la confirmation de présence sont ici :\n{lien}\n\n${k.closing}`;
+}
+
+export function defaultLinkMessage(eventType?: string | null): string {
+  const k = eventKind(eventType);
+  if (k.family === 'mariage') return DEFAULT_LINK_MESSAGE;
+  const verb = k.family === 'deuil' ? 'convié(e)' : 'invité(e)';
+  return `${greeting(eventType)}\n\nVous êtes ${verb} ${k.inviteTo} {couple} : {etapes}.\nVotre invitation et la confirmation de présence :\n{lien}\n\n${k.closing}`;
+}
+
 export function buildInviteMessage(
   template: string | undefined,
   vars: { nom: string; couple: string; lien: string },
+  eventType?: string | null,
 ): string {
-  return (template?.trim() || DEFAULT_INVITE_MESSAGE)
+  return (template?.trim() || defaultInviteMessage(eventType))
     .replace(/\{nom\}/g, vars.nom)
     .replace(/\{couple\}/g, vars.couple)
     .replace(/\{lien\}/g, vars.lien);
@@ -82,7 +114,7 @@ export function buildShareMessage(
   return (template?.trim() || fallback)
     .replace(/\{couple\}/g, vars.couple)
     .replace(/\{lien\}/g, vars.lien)
-    .replace(/\{etapes\}/g, vars.etapes || 'notre mariage');
+    .replace(/\{etapes\}/g, vars.etapes || 'notre événement');
 }
 
 export function coupleLabel(w: { name: string; secondary_name: string | null }): string {

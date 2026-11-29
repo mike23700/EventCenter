@@ -9,6 +9,7 @@ import TestimonialForm from './sections/TestimonialForm';
 import { weddingTemplate } from '../../lib/themeLook';
 import { readTextStyles, textStyleCss, textStyleFontHrefs, TextStyleContext } from '../../lib/textStyles';
 import TestimonialSlides from './TestimonialSlides';
+import { eventKind } from '../../lib/eventKinds';
 
 /**
  * Page dédiée : tous les témoignages validés en diaporama horizontal
@@ -43,7 +44,7 @@ export default function TestimonialsPage() {
   }, [wedding]);
   const autoPublish = section['auto_publish'] === true || section['auto_publish'] === 'true';
   const title = typeof section['title'] === 'string' && section['title'].trim() ? section['title'] : 'Témoignages';
-  const intro = typeof section['intro'] === 'string' && section['intro'].trim() ? section['intro'] : 'Laissez un petit mot aux mariés.';
+  const intro = typeof section['intro'] === 'string' && section['intro'].trim() ? section['intro'] : `Laissez un petit mot ${eventKind(wedding?.event_type).hostsTo}.`;
 
   useEffect(() => {
     if (!wedding) return;
@@ -109,6 +110,7 @@ export default function TestimonialsPage() {
         <div className="mt-8">
           <TestimonialForm
             weddingId={wedding.id}
+            eventType={wedding.event_type}
             accent={accent}
             tpl={tpl}
             autoPublish={autoPublish}

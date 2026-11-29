@@ -56,14 +56,6 @@ export function fromIsoForInput(value?: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export const EVENT_TYPES = [
-  'Mariage',
-  'Mariage traditionnel',
-  'Mariage coutumier',
-  'Fiançailles',
-  'Bénédiction',
-] as const;
-
 export const TEMPLATES = [
   { id: 'florale', label: 'Romantique floral' },
   { id: 'royal', label: 'Royal or' },

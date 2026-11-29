@@ -7,6 +7,7 @@ import { renderPassImage } from '../../../lib/passImage';
 import { saveKnownGuestToken } from './guestSession';
 import { usePublicWedding } from '../publicContext';
 import { PASS_ANCHOR_ID } from '../WelcomeModal';
+import { eventKind } from '../../../lib/eventKinds';
 
 export interface QrGuest {
   id: string;
@@ -96,7 +97,7 @@ export default function GuestQrCard({
       const blob = await buildPng();
       const file = new File([blob], `pass-${fileSlug(guest.name)}.png`, { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `Pass — ${ctx.couple}`, text: `Mon pass pour le mariage de ${ctx.couple}` });
+        await navigator.share({ files: [file], title: `Pass — ${ctx.couple}`, text: `Mon pass ${eventKind(ctx.eventType).inviteTo} ${ctx.couple}` });
       } else {
         await save();
       }

@@ -3,7 +3,8 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import { db } from '../../../lib/db';
 import { weddingSlugFromNames } from '../../../lib/slug';
-import { toIso, fromIsoForInput, EVENT_TYPES, TEMPLATES } from '../../../lib/format';
+import { toIso, fromIsoForInput, TEMPLATES } from '../../../lib/format';
+import { EVENT_FAMILY_LABELS, EVENT_KINDS, eventKind, type EventFamily } from '../../../lib/eventKinds';
 import { logoImageHint, splashMediaHint } from '../../../lib/imageHints';
 import { validateSplashFile, uploadFile, storageUrl } from '../../../lib/media';
 import type { Wedding, Database } from '../../../types/database';
@@ -194,6 +195,20 @@ export default function WeddingForm() {
     return <p className="text-ink-secondary">Chargement…</p>;
   }
 
+  const kind = eventKind(eventType);
+  // Ancien libellé inconnu de la liste (saisi avant) : on le garde tel quel.
+  const knownType = EVENT_KINDS.some((k) => k.label === eventType);
+  const families = Object.keys(EVENT_FAMILY_LABELS) as EventFamily[];
+
+  function onEventTypeChange(value: string) {
+    setEventType(value);
+    const next = eventKind(value);
+    // Création : le modèle conseillé pour ce type (modifiable ensuite).
+    if (!isEdit) setTemplate(next.suggestedTemplate);
+    // Type sans second nom (baptême, anniversaire, deuil…) : on le vide.
+    if (!next.secondaryLabel && secondaryName) onSecondaryNameChange('');
+  }
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-center gap-3">
@@ -201,22 +216,41 @@ export default function WeddingForm() {
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <h1 className="font-display text-2xl font-bold text-ink">
-          {isEdit ? 'Modifier le mariage' : 'Nouveau mariage'}
+          {isEdit ? "Modifier l'événement" : 'Nouvel événement'}
         </h1>
       </div>
 
       {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
 
       <form onSubmit={handleSubmit} className="card space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="eventType">Type d'événement</label>
+          <select id="eventType" className="input" value={eventType} onChange={(e) => onEventTypeChange(e.target.value)}>
+            {!knownType && <option value={eventType}>{eventType}</option>}
+            {families.map((f) => (
+              <optgroup key={f} label={EVENT_FAMILY_LABELS[f]}>
+                {EVENT_KINDS.filter((k) => k.family === f).map((k) => (
+                  <option key={k.label} value={k.label}>{k.label}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-ink-secondary">
+            Adapte les champs ci-dessous et les textes du site (« {kind.kicker} … », message d'invitation, livre d'or).
+          </p>
+        </div>
+
+        <div className={`grid gap-4 ${kind.secondaryLabel ? 'sm:grid-cols-2' : ''}`}>
           <div>
-            <label className="label" htmlFor="name">Nom du marié(e) *</label>
-            <input id="name" className="input" value={name} onChange={(e) => onNameChange(e.target.value)} required />
+            <label className="label" htmlFor="name">{kind.nameLabel} *</label>
+            <input id="name" className="input" value={name} onChange={(e) => onNameChange(e.target.value)} placeholder={kind.namePlaceholder} required />
           </div>
-          <div>
-            <label className="label" htmlFor="secondaryName">Nom du conjoint(e)</label>
-            <input id="secondaryName" className="input" value={secondaryName} onChange={(e) => onSecondaryNameChange(e.target.value)} />
-          </div>
+          {kind.secondaryLabel && (
+            <div>
+              <label className="label" htmlFor="secondaryName">{kind.secondaryLabel}</label>
+              <input id="secondaryName" className="input" value={secondaryName} onChange={(e) => onSecondaryNameChange(e.target.value)} placeholder={kind.secondaryPlaceholder} />
+            </div>
+          )}
         </div>
 
         <div>
@@ -230,22 +264,13 @@ export default function WeddingForm() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="label" htmlFor="eventType">Type d'évènement</label>
-            <select id="eventType" className="input" value={eventType} onChange={(e) => setEventType(e.target.value)}>
-              {EVENT_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="template">Template</label>
+            <label className="label" htmlFor="template">Modèle de design</label>
             <select id="template" className="input" value={template} onChange={(e) => setTemplate(e.target.value)}>
               {TEMPLATES.map((t) => (
                 <option key={t.id} value={t.id}>{t.label}</option>
               ))}
             </select>
           </div>
-        </div>
 
         <div>
           <label className="label" htmlFor="contactPhone">Téléphone de contact</label>
@@ -259,14 +284,15 @@ export default function WeddingForm() {
             placeholder="679..."
           />
         </div>
+        </div>
 
         <div className="rounded-lg border border-borderlight bg-paper-cream/50 p-4">
           <div className="mb-2">
-            <h2 className="font-semibold text-ink">Compte client (mariés)</h2>
+            <h2 className="font-semibold text-ink">Compte client ({kind.hosts})</h2>
             <p className="text-xs text-ink-secondary">
               {isEdit
-                ? 'Les identifiants du compte sont définis à la création du mariage.'
-                : 'Ces identifiants permettent aux mariés de se connecter via le portail unique (/login) et de configurer leur site.'}
+                ? "Les identifiants du compte sont définis à la création de l'événement."
+                : `Ces identifiants permettent au client (${kind.hosts}) de se connecter via le portail unique (/login) et de configurer son site.`}
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -279,7 +305,7 @@ export default function WeddingForm() {
                 value={clientEmail}
                 disabled={isEdit}
                 onChange={(e) => setClientEmail(e.target.value)}
-                placeholder="maries@exemple.com"
+                placeholder="client@exemple.com"
                 required={!isEdit}
               />
             </div>
@@ -321,7 +347,7 @@ export default function WeddingForm() {
             </div>
           </div>
           <div>
-            <label className="label" htmlFor="logo">Photo des mariés (affichée sur le site, à côté du titre)</label>
+            <label className="label" htmlFor="logo">{kind.photoLabel} (affichée sur le site, à côté du titre)</label>
             {logoPath ? (
               <div className="flex items-center gap-2">
                 <img src={storageUrl('logos', logoPath) ?? ''} alt="logo" className="h-10 w-10 rounded object-cover" />

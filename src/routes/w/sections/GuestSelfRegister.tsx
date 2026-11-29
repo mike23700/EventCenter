@@ -3,6 +3,8 @@ import { UserPlus } from 'lucide-react';
 import type { TemplateDef } from '../../../lib/templates';
 import type { WeddingEvent } from '../../../types/database';
 import type { RsvpConfig } from '../../../lib/publicApi';
+import { eventKind } from '../../../lib/eventKinds';
+import { usePublicWedding } from '../publicContext';
 
 /**
  * Formulaire d'auto-inscription : nom + téléphone, et — quand le programme
@@ -114,7 +116,7 @@ export default function GuestSelfRegister({
       )}
 
       {rsvp?.allFull && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">Toutes les places sont réservées. Contactez les mariés si besoin.</p>
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">Toutes les places sont réservées. Contactez {eventKind(usePublicWedding().eventType).hosts} si besoin.</p>
       )}
 
       {needsChoice && (

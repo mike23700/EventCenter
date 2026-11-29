@@ -5,6 +5,7 @@ import { HttpError } from '../httpError';
 import { weddingIsAccessible } from '../policies';
 import { rateLimit } from '../security';
 import { GUEST_CODE_RE, LINK_CODE_RE, newGuestCode } from '../shortCode';
+import { eventWording } from '../eventWording';
 
 /**
  * API publique des invités (site /w/:slug), en remplacement de l'accès
@@ -30,6 +31,12 @@ const lookupLimit = rateLimit({ name: 'guest-lookup', windowMs: 15 * 60 * 1000, 
 const registerLimit = rateLimit({ name: 'guest-register', windowMs: 60 * 60 * 1000, max: 15, message: "Trop d'inscriptions depuis cet appareil. Réessayez plus tard." });
 const tokenLimit = rateLimit({ name: 'guest-token', windowMs: 5 * 60 * 1000, max: 120 });
 const responsesLimit = rateLimit({ name: 'guest-responses', windowMs: 10 * 60 * 1000, max: 30 });
+
+/** « les mariés », « la famille »… selon le type d'événement (messages d'erreur publics). */
+async function hostsOf(weddingId: string): Promise<string> {
+  const { rows } = await pool.query('select event_type from weddings where id = $1', [weddingId]);
+  return eventWording(rows[0]?.event_type).hosts;
+}
 
 function uuidOrThrow(v: unknown, label: string): string {
   if (typeof v !== 'string' || !UUID_RE.test(v)) throw new HttpError(400, `${label} invalide.`);
@@ -97,7 +104,7 @@ async function reservedPlaces(db: { query: typeof pool.query }, weddingId: strin
 const pct = (n: number, q: number | null) => (q ? Math.min(100, Math.round((n / q) * 100)) : null);
 
 async function assertAccessible(weddingId: string): Promise<void> {
-  if (!(await weddingIsAccessible(weddingId))) throw new HttpError(404, "Ce mariage n'est pas disponible.");
+  if (!(await weddingIsAccessible(weddingId))) throw new HttpError(404, "Cet événement n'est pas disponible.");
 }
 
 /** Invité par jeton personnel (uuid du QR) ou par code court du lien /i/<code>. */
@@ -136,7 +143,7 @@ async function shareLinkEvents(weddingId: string, code: unknown): Promise<string
 // ---------------------------------------------------------------------
 router.post('/guest/resolve', tokenLimit, async (req, res, next) => {
   try {
-    const weddingId = uuidOrThrow(req.body?.weddingId, 'Mariage');
+    const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     const token = typeof req.body?.token === 'string' && (UUID_RE.test(req.body.token) || GUEST_CODE_RE.test(req.body.token))
       ? req.body.token
       : null;
@@ -153,7 +160,7 @@ router.post('/guest/resolve', tokenLimit, async (req, res, next) => {
 // ---------------------------------------------------------------------
 router.post('/link/resolve', tokenLimit, async (req, res, next) => {
   try {
-    const weddingId = uuidOrThrow(req.body?.weddingId, 'Mariage');
+    const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     await assertAccessible(weddingId);
     const events = await shareLinkEvents(weddingId, req.body?.code);
     // Ni le nom interne du lien ni son message ne sont exposés : seulement les étapes.
@@ -168,7 +175,7 @@ router.post('/link/resolve', tokenLimit, async (req, res, next) => {
 // ---------------------------------------------------------------------
 router.post('/guest/lookup', lookupLimit, async (req, res, next) => {
   try {
-    const weddingId = uuidOrThrow(req.body?.weddingId, 'Mariage');
+    const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     const name = String(req.body?.name ?? '').trim();
     if (name.length < 2 || name.length > 80) throw new HttpError(400, 'Indiquez votre nom.');
     const phone = phone9(req.body?.phone);
@@ -187,7 +194,7 @@ router.post('/guest/lookup', lookupLimit, async (req, res, next) => {
     if (rows.length === 0) {
       res.status(404).json({
         data: null,
-        error: { message: "Aucune invitation ne correspond à ce nom et ce numéro. Vérifiez l'orthographe et le téléphone utilisé, ou contactez les mariés." },
+        error: { message: `Aucune invitation ne correspond à ce nom et ce numéro. Vérifiez l'orthographe et le téléphone utilisé, ou contactez ${await hostsOf(weddingId)}.` },
       });
       return;
     }
@@ -206,7 +213,7 @@ router.post('/guest/lookup', lookupLimit, async (req, res, next) => {
 // ---------------------------------------------------------------------
 router.post('/guest/register', registerLimit, async (req, res, next) => {
   try {
-    const weddingId = uuidOrThrow(req.body?.weddingId, 'Mariage');
+    const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     const name = String(req.body?.name ?? '').trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 80) throw new HttpError(400, 'Indiquez votre nom (2 à 80 caractères).');
     const phone = phone9(req.body?.phone);
@@ -259,7 +266,7 @@ router.post('/guest/register', registerLimit, async (req, res, next) => {
       const places = await reservedPlaces(client, weddingId);
       if (cfg.totalQuota && places.total + 1 > cfg.totalQuota) {
         await client.query('rollback');
-        res.status(409).json({ data: null, error: { message: 'Toutes les places sont réservées. Contactez les mariés.' } });
+        res.status(409).json({ data: null, error: { message: `Toutes les places sont réservées. Contactez ${await hostsOf(weddingId)}.` } });
         return;
       }
       if (category?.quota && (places.byCat.get(category.id) ?? 0) + 1 > category.quota) {
@@ -292,7 +299,7 @@ router.post('/guest/register', registerLimit, async (req, res, next) => {
 // ---------------------------------------------------------------------
 router.post('/rsvp-config', tokenLimit, async (req, res, next) => {
   try {
-    const weddingId = uuidOrThrow(req.body?.weddingId, 'Mariage');
+    const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     await assertAccessible(weddingId);
     const cfg = await rsvpConfig(weddingId);
     const places = await reservedPlaces(pool, weddingId);
@@ -325,7 +332,7 @@ router.post('/rsvp-config', tokenLimit, async (req, res, next) => {
 // ---------------------------------------------------------------------
 router.post('/guest/pass', tokenLimit, async (req, res, next) => {
   try {
-    const weddingId = uuidOrThrow(req.body?.weddingId, 'Mariage');
+    const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     const token = uuidOrThrow(req.body?.token, 'Jeton');
     await assertAccessible(weddingId);
     const guest = await guestByToken(weddingId, token);
@@ -355,7 +362,7 @@ router.post('/guest/pass', tokenLimit, async (req, res, next) => {
 // ---------------------------------------------------------------------
 router.post('/guest/responses', responsesLimit, async (req, res, next) => {
   try {
-    const weddingId = uuidOrThrow(req.body?.weddingId, 'Mariage');
+    const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     const token = uuidOrThrow(req.body?.token, 'Jeton');
     await assertAccessible(weddingId);
     const guest = await guestByToken(weddingId, token);

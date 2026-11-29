@@ -94,10 +94,10 @@ export default function Landing() {
       <main className="mx-auto grid max-w-6xl gap-16 px-6 py-16 sm:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold-dark">
-            Sites de mariage sur mesure
+            Sites d'événements sur mesure
           </p>
           <h1 className="mt-4 font-display text-4xl font-bold leading-[1.1] text-ink sm:text-5xl lg:text-6xl">
-            Le site de votre mariage, dans le style qui vous ressemble.
+            Le site de votre événement, dans le style qui vous ressemble.
           </h1>
           <p className="mt-6 max-w-xl text-lg text-ink-secondary">
             Floral, royal, minimaliste, héritage africain, ivoire & rose ou terracotta — six univers complets, chacun avec sa
@@ -170,7 +170,7 @@ export default function Landing() {
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-6 px-6 text-center">
           <Crown className="h-6 w-6" style={{ color: '#D4AF37' }} />
           <h2 className="max-w-xl font-display text-2xl font-bold text-[#F5F0E4] sm:text-3xl">
-            Prêt à donner vie au site de votre mariage ?
+            Prêt à donner vie au site de votre événement ?
           </h2>
           <Link
             to="/login"
@@ -184,7 +184,7 @@ export default function Landing() {
       </section>
 
       <footer className="border-t border-borderlight py-6 text-center text-sm text-ink-secondary">
-        EVENTS ETAN © {new Date().getFullYear()} — Gestion d'évènements de mariage
+        EVENTS ETAN © {new Date().getFullYear()} — Mariages, baptêmes, anniversaires, hommages et tous vos événements
       </footer>
       <FloatingCallButton />
     </div>
