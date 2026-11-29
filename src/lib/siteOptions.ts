@@ -52,6 +52,7 @@ export interface CornersConfig {
   intro: DecorSlots;        // page de garde
   site: DecorSlots;         // site (couverture + pied de page)
   size: 'sm' | 'md' | 'lg'; // taille des cadres (coins et bords)
+  bannerHeight: 'sm' | 'md' | 'lg'; // hauteur des bandeaux pleine largeur
   opacity: number;          // 30 à 100 (%)
 }
 
@@ -86,7 +87,7 @@ export function defaultDecorItem(slot: DecorSlot, src: string): DecorItem {
   };
 }
 
-export const DEFAULT_CORNERS: CornersConfig = { library: [], intro: {}, site: {}, size: 'md', opacity: 100 };
+export const DEFAULT_CORNERS: CornersConfig = { library: [], intro: {}, site: {}, size: 'md', bannerHeight: 'sm', opacity: 100 };
 
 const readRotation = (v: unknown): CornerRotation => (v === 90 || v === 180 || v === 270 ? v : 0);
 
@@ -110,18 +111,19 @@ export function readCorners(v: unknown): CornersConfig {
   const op = typeof c.opacity === 'number' ? c.opacity : 100;
   const size = c.size === 'sm' || c.size === 'lg' ? c.size : 'md';
   const opacity = Math.max(30, Math.min(100, Math.round(op)));
+  const bannerHeight = c.bannerHeight === 'md' || c.bannerHeight === 'lg' ? c.bannerHeight : 'sm';
   if (Array.isArray(c.library) || 'site' in c && typeof c.site === 'object') {
     const library = Array.isArray(c.library) ? c.library.filter((x): x is string => typeof x === 'string' && !!x) : [];
     const intro = readSlots(c.intro);
     const site = readSlots(c.site);
     // Toute image posée figure dans la bibliothèque.
     for (const it of [...Object.values(intro), ...Object.values(site)]) if (it && !library.includes(it.src)) library.push(it.src);
-    return { library, intro, site, size, opacity };
+    return { library, intro, site, size, bannerHeight, opacity };
   }
 
   // --- Anciens réglages ---
   const img = s(c, 'top');
-  if (!img) return { ...DEFAULT_CORNERS, size, opacity };
+  if (!img) return { ...DEFAULT_CORNERS, size, bannerHeight, opacity };
   const rotate = readRotation(c.rotateTop);
   const b = (k: string, dflt: boolean) => (typeof c[k] === 'boolean' ? (c[k] as boolean) : dflt);
   const legacy = 'showTop' in c || 'intro' in c || 'cover' in c;
@@ -138,7 +140,7 @@ export function readCorners(v: unknown): CornersConfig {
     if (bottom) { put('bl'); if (mirror) put('br'); }
     return out;
   };
-  return { library: [img], intro: zone(introTop, introBottom), site: zone(siteTop, siteBottom), size, opacity };
+  return { library: [img], intro: zone(introTop, introBottom), site: zone(siteTop, siteBottom), size, bannerHeight, opacity };
 }
 
 /**

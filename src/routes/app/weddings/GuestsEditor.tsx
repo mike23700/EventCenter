@@ -432,29 +432,46 @@ export default function GuestsEditor() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-display text-xl font-bold text-ink">Invités</h2>
-          <p className="text-sm text-ink-secondary">
-            Ajoutez vos invités et indiquez à quelles étapes ils sont conviés — ou laissez-les
-            s'inscrire eux-mêmes depuis le site. Chacun reçoit un QR d'invitation, à scanner
-            (onglet « Entrée ») pour pointer sa présence le jour J.
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="max-w-2xl">
+          <h2 className="font-display text-xl font-bold text-ink">
+            Invités
+            {guests.length > 0 && (
+              <span className="ml-2 rounded-full bg-paper-cream px-2 py-0.5 align-middle font-sans text-xs font-medium text-ink-secondary">
+                {guests.length}
+              </span>
+            )}
+          </h2>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Ajoutez vos invités et indiquez à quelles étapes ils sont conviés — ou laissez-les s'inscrire eux-mêmes
+            depuis le site. Chacun reçoit un QR d'invitation, à scanner (onglet « Entrée ») le jour J.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {guests.length > 0 && (
-            <button onClick={exportLinks} className="btn-outline" title="Liens personnels de tous les invités affichés (CSV / Excel)">
-              <Download className="h-4 w-4" />
-              Exporter les liens
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+          {/* Fichiers : importer / exporter, regroupés */}
+          <div className="inline-flex overflow-hidden rounded-lg border border-borderlight bg-white">
+            <button
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-ink transition hover:bg-paper-cream"
+              title="Importer une liste d'invités depuis un fichier Excel (.xlsx) ou CSV"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-gold" />
+              Importer
             </button>
-          )}
-          <button onClick={() => setImportOpen(true)} className="btn-outline" title="Importer une liste d'invités depuis un fichier Excel (.xlsx) ou CSV">
-            <FileSpreadsheet className="h-4 w-4" />
-            Importer (Excel)
-          </button>
+            {guests.length > 0 && (
+              <button
+                onClick={exportLinks}
+                className="inline-flex items-center gap-1.5 border-l border-borderlight px-3 py-2 text-sm font-medium text-ink transition hover:bg-paper-cream"
+                title="Liens personnels de tous les invités affichés (CSV / Excel)"
+              >
+                <Download className="h-4 w-4 text-gold" />
+                Exporter les liens
+              </button>
+            )}
+          </div>
           <button onClick={openCreate} className="btn-primary">
             <Plus className="h-4 w-4" />
-            Ajouter
+            Ajouter un invité
           </button>
         </div>
       </div>

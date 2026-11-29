@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Pause, Play } from 'lucide-react';
+import { Check, ChevronDown, Music2, Pause, Play } from 'lucide-react';
 import { MUSIC_LIBRARY, formatDuration, libraryAudioPath } from '../lib/music';
 
 /**
@@ -17,8 +17,19 @@ export default function MusicLibraryPicker({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
+  // Liste repliée au départ : on la déroule pour écouter et choisir.
+  const [open, setOpen] = useState(false);
 
   useEffect(() => () => audioRef.current?.pause(), []);
+
+  function toggleOpen() {
+    // Replier la liste arrête l'écoute en cours.
+    if (open && audioRef.current) {
+      audioRef.current.pause();
+      setPlaying(null);
+    }
+    setOpen(!open);
+  }
 
   function toggle(file: string) {
     if (!audioRef.current) {
@@ -41,9 +52,17 @@ export default function MusicLibraryPicker({
   }
 
   return (
-    <div className="mt-3">
-      <p className="mb-1.5 text-xs font-medium text-ink">Musiques proposées (libres de droits)</p>
-      <ul className="divide-y divide-borderlight overflow-hidden rounded-xl border border-borderlight">
+    <div className="mt-3 overflow-hidden rounded-xl border border-borderlight">
+      <button type="button" onClick={toggleOpen} className="flex w-full items-center gap-2 bg-white px-3 py-2.5 text-left transition hover:bg-paper-cream" aria-expanded={open}>
+        <Music2 className="h-4 w-4 text-gold" />
+        <span className="flex-1 text-sm font-medium text-ink">
+          Choisir parmi nos musiques <span className="font-normal text-ink-secondary">({MUSIC_LIBRARY.length} morceaux libres de droits)</span>
+        </span>
+        <ChevronDown className={`h-4 w-4 text-ink-secondary transition ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+      <>
+      <ul className="max-h-80 divide-y divide-borderlight overflow-y-auto border-t border-borderlight">
         {MUSIC_LIBRARY.map((t) => {
           const path = libraryAudioPath(t);
           const chosen = value === path;
@@ -75,10 +94,12 @@ export default function MusicLibraryPicker({
           );
         })}
       </ul>
-      <p className="mt-1 text-[11px] text-ink-secondary">
+      <p className="border-t border-borderlight bg-paper-warm px-3 py-2 text-[11px] text-ink-secondary">
         Pour les morceaux sous licence « CC BY », le nom de l'interprète est indiqué discrètement en bas du site, comme
         l'exige la licence.
       </p>
+      </>
+      )}
     </div>
   );
 }

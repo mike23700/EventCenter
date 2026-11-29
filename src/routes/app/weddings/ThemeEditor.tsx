@@ -18,6 +18,7 @@ import TemplatePreviewModal from '../../../components/TemplatePreviewModal';
 import { readScrollAnim, SCROLL_ANIMS, type ScrollAnimConfig } from '../../../lib/scrollAnimations';
 import MusicLibraryPicker from '../../../components/MusicLibraryPicker';
 import { audioUrl, isLibraryAudio, libraryTrack } from '../../../lib/music';
+import ScrollAnimPreview from '../../../components/ScrollAnimPreview';
 
 function themeRecord(theme: Json): Record<string, unknown> {
   return theme && typeof theme === 'object' && !Array.isArray(theme)
@@ -610,6 +611,7 @@ export default function ThemeEditor() {
               </label>
             </div>
           )}
+          <ScrollAnimPreview config={scrollAnim} accent={primaryColor} />
         </div>
 
         {/* Invitation personnalisée */}

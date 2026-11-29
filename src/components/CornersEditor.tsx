@@ -269,7 +269,7 @@ export default function CornersEditor({
       )}
 
       {/* Réglages communs */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label className="label">Taille des cadres (coins et bords)</label>
           <div className="flex gap-1.5">
@@ -278,7 +278,18 @@ export default function CornersEditor({
             ))}
           </div>
           <p className="mt-1 text-[11px] text-ink-secondary">
-            {value.size === 'sm' ? '80 px sur téléphone, 112 px sur ordinateur' : value.size === 'md' ? '112 px sur téléphone, 176 px sur ordinateur' : '144 px sur téléphone, 240 px sur ordinateur'} (carré). Les bandeaux prennent toute la largeur.
+            {value.size === 'sm' ? '80 px sur téléphone, 112 px sur ordinateur' : value.size === 'md' ? '112 px sur téléphone, 176 px sur ordinateur' : '144 px sur téléphone, 240 px sur ordinateur'} (carré).
+          </p>
+        </div>
+        <div>
+          <label className="label">Hauteur des bandeaux</label>
+          <div className="flex gap-1.5">
+            {([['sm', 'Fine'], ['md', 'Moyenne'], ['lg', 'Haute']] as const).map(([id, label]) => (
+              <button key={id} type="button" className={chip(value.bannerHeight === id)} onClick={() => set({ bannerHeight: id })}>{label}</button>
+            ))}
+          </div>
+          <p className="mt-1 text-[11px] text-ink-secondary">
+            {value.bannerHeight === 'sm' ? '56 px sur téléphone, 80 px sur ordinateur' : value.bannerHeight === 'md' ? '80 px sur téléphone, 128 px sur ordinateur' : '112 px sur téléphone, 176 px sur ordinateur'} ; toute la largeur, image recadrée sans déformation.
           </p>
         </div>
         <div>
@@ -289,6 +300,9 @@ export default function CornersEditor({
     </div>
   );
 }
+
+/** Hauteur des bandeaux dans l'aperçu (à l'échelle de l'écran de 11 rem). */
+const PREVIEW_BANNER_H: Record<CornersConfig['bannerHeight'], string> = { sm: 'h-7', md: 'h-10', lg: 'h-14' };
 
 /** Position des zones cliquables sur l'écran d'aperçu (cadres de 3,5 rem). */
 const BOX_POS: Record<Exclude<DecorSlot, 'top' | 'bottom'>, string> = {
@@ -322,31 +336,45 @@ function PreviewScreen({
   const ring = (slot: DecorSlot) =>
     selected === slot ? 'outline outline-2 outline-gold bg-gold/10' : 'outline-dashed outline-1 outline-gold/40 hover:bg-gold/10';
 
-  const banner = (slot: 'top' | 'bottom') => {
-    const it = slots[slot];
-    const url = it ? storageUrl('media', it.src) : null;
+  /** Bandeau : barre cliquable sur toute la largeur, au-dessus ou au-dessous de l'écran. */
+  const bannerBar = (slot: 'top' | 'bottom') => {
+    const has = !!slots[slot];
     return (
       <button
         type="button"
         onClick={() => onSelect(slot)}
-        className={`absolute inset-x-0 z-[1] flex min-h-[1.25rem] justify-center ${slot === 'top' ? 'top-0 items-start' : 'bottom-0 items-end'} ${ring(slot)}`}
+        className={`flex h-7 w-full items-center justify-center gap-1 rounded-md text-[10px] font-medium uppercase tracking-wider transition ${
+          selected === slot ? 'bg-gold text-white' : has ? 'bg-gold/15 text-gold' : 'border border-dashed border-gold/50 text-gold/80 hover:bg-gold/10'
+        }`}
         title={DECOR_SLOT_LABELS[slot]}
       >
-        {url && it ? (
-          <img src={url} alt="" className="block h-auto w-full" style={{ opacity, transform: decorImageStyle(slot, it).transform }} />
-        ) : (
-          <span className="self-center text-[8px] uppercase tracking-wider text-gold/70">bandeau</span>
-        )}
+        {slot === 'top' ? '▲' : '▼'} Bandeau {slot === 'top' ? 'du haut' : 'du bas'} {has ? '· posé' : ''}
       </button>
     );
   };
 
+  /** Image d'un bandeau, en pleine largeur dans l'écran (sous les cadres). */
+  const bannerImage = (slot: 'top' | 'bottom') => {
+    const it = slots[slot];
+    const url = it ? storageUrl('media', it.src) : null;
+    if (!url || !it) return null;
+    return (
+      <img
+        src={url}
+        alt=""
+        className={`pointer-events-none absolute inset-x-0 z-[1] block w-full ${PREVIEW_BANNER_H[value.bannerHeight]} ${slot === 'top' ? 'top-0' : 'bottom-0'} ${selected === slot ? 'outline outline-2 outline-gold' : ''}`}
+        style={{ opacity, objectFit: 'cover', ...decorImageStyle(slot, it) }}
+      />
+    );
+  };
+
   return (
-    <div className="text-center">
+    <div className="w-44 space-y-1.5 text-center">
+      {bannerBar('top')}
       <div className="relative h-80 w-44 overflow-hidden rounded-2xl border-4 border-ink/80 bg-paper-warm">
         <p className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-display text-sm text-ink">Camille &amp; Jean</p>
-        {banner('top')}
-        {banner('bottom')}
+        {bannerImage('top')}
+        {bannerImage('bottom')}
         {(Object.keys(BOX_POS) as (keyof typeof BOX_POS)[]).map((slot) => {
           const it = slots[slot];
           const url = it ? storageUrl('media', it.src) : null;
@@ -365,6 +393,7 @@ function PreviewScreen({
           );
         })}
       </div>
+      {bannerBar('bottom')}
       <p className="mt-1 text-xs font-medium text-ink">{label}</p>
       <p className="text-[10px] text-ink-secondary">{note}</p>
     </div>

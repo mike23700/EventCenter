@@ -6,7 +6,7 @@ import AudioToggle from './AudioToggle';
 import { storageUrl } from '../../lib/media';
 import { decorAt, readCorners } from '../../lib/siteOptions';
 import { musicCredit } from '../../lib/music';
-import CornerDecor, { CORNER_MIN_H } from './CornerDecor';
+import CornerDecor, { BANNER_PAD_BOTTOM, CORNER_MIN_H } from './CornerDecor';
 
 /**
  * Habillage commun à toutes les pages publiques d'un mariage (site principal,
@@ -115,7 +115,7 @@ export default function WeddingThemeShell({ wedding, children }: { wedding: Wedd
         {children}
 
         <footer
-          className={`relative overflow-hidden border-t py-10 text-center text-sm ${footerDecor ? `flex flex-col items-center justify-center ${CORNER_MIN_H[corners.size]}` : ''} ${footerSlots.bottom ? 'pb-24 sm:pb-36' : ''}`}
+          className={`relative overflow-hidden border-t py-10 text-center text-sm ${footerDecor ? `flex flex-col items-center justify-center ${CORNER_MIN_H[corners.size]}` : ''} ${footerSlots.bottom ? BANNER_PAD_BOTTOM[corners.bannerHeight] : ''}`}
           style={{ borderColor: border, color: muted }}
         >
           <CornerDecor corners={corners} slots={footerSlots} />

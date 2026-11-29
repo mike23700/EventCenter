@@ -695,7 +695,9 @@ export default function SectionContentEditor({ type, content, onChange, folder =
     }
     case 'mixed':
       return <MixedEditor content={content} onChange={onChange} folder={folder} />;
-    case 'gallery':
+    case 'gallery': {
+      const layout = readGalleryLayout(record['layout']);
+      const current = GALLERY_LAYOUTS.find((l) => l.id === layout) ?? GALLERY_LAYOUTS[0];
       return (
         <div className="space-y-4">
           <Field label="Titre"><input className="input" value={str('title')} onChange={(e) => set('title', e.target.value)} placeholder="Galerie" /></Field>
@@ -706,42 +708,38 @@ export default function SectionContentEditor({ type, content, onChange, folder =
             <input type="checkbox" checked={bool('auto_publish')} onChange={(e) => set('auto_publish', e.target.checked)} />
             Publication immédiate : les photos et vidéos des invités s'affichent tout de suite, sans validation
           </label>
-          <div>
-            <label className="label">Disposition des photos</label>
-            <div className="grid gap-2 sm:grid-cols-2">
+          <p className="text-xs text-ink-secondary">
+            {bool('auto_publish')
+              ? "Les médias déposés par les invités sont publiés directement. Vous pouvez toujours en retirer un depuis l'onglet de modération."
+              : "Les médias déposés par les invités sont mis en attente de validation depuis l'espace administrateur avant publication."}
+          </p>
+          <label className="flex items-center gap-2 text-sm text-ink">
+            <input type="checkbox" checked={bool('show_on_site')} onChange={(e) => set('show_on_site', e.target.checked)} />
+            Afficher aussi les photos publiées dans cette section du site (sinon seulement sur la page « Voir la galerie »)
+          </label>
+          <details className="group rounded-xl border border-borderlight">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm">
+              <span className="font-medium text-ink">Disposition des photos</span>
+              <span className="flex-1 text-xs text-ink-secondary">{current.label}</span>
+              <span className="text-ink-secondary transition group-open:rotate-180">▾</span>
+            </summary>
+            <div className="grid gap-2 border-t border-borderlight p-3 sm:grid-cols-2">
               {GALLERY_LAYOUTS.map((l) => (
                 <button
                   key={l.id}
                   type="button"
                   onClick={() => set('layout', l.id)}
-                  className={`rounded-xl border px-3 py-2 text-left transition ${readGalleryLayout(record['layout']) === l.id ? 'border-gold bg-paper-cream' : 'border-borderlight bg-white hover:border-gold/40'}`}
+                  className={`rounded-xl border px-3 py-2 text-left transition ${layout === l.id ? 'border-gold bg-paper-cream' : 'border-borderlight bg-white hover:border-gold/40'}`}
                 >
                   <span className="block text-sm font-medium text-ink">{l.label}</span>
                   <span className="block text-xs text-ink-secondary">{l.hint}</span>
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-ink-secondary">Utilisée sur la page galerie et, si coché ci-dessous, directement sur le site.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <label className="flex items-center gap-2 text-sm text-ink">
-              <input type="checkbox" checked={bool('show_on_site')} onChange={(e) => set('show_on_site', e.target.checked)} />
-              Afficher les photos directement sur le site
-            </label>
-            {bool('show_on_site') && (
-              <label className="flex items-center gap-2 text-sm text-ink">
-                Nombre de médias
-                <input type="number" min={3} max={60} className="input !w-20 !py-1.5" value={(record['max_items'] as number | undefined) ?? 12} onChange={(e) => set('max_items', Math.max(3, Math.min(60, Number(e.target.value) || 12)))} />
-              </label>
-            )}
-          </div>
-          <p className="text-xs text-ink-secondary">
-            {bool('auto_publish')
-              ? "Les médias déposés par les invités sont publiés directement. Vous pouvez toujours en retirer un depuis l'onglet de modération."
-              : "Les invités peuvent y déposer leurs photos/vidéos ; elles sont mises en attente de validation depuis l'espace administrateur avant publication."}
-          </p>
+          </details>
         </div>
       );
+    }
     case 'testimonials':
       return (
         <div className="space-y-4">

@@ -16,7 +16,7 @@ import Lightbox from '../Lightbox';
  * photo/vidéo et un bouton vers la galerie publique dédiée (`/w/:slug/galerie`).
  * Si « Afficher les photos sur le site » est coché, les derniers médias
  * publiés s'affichent aussi ici, dans la disposition choisie.
- * Contenu : { title, intro, auto_publish, layout, show_on_site, max_items }
+ * Contenu : { title, intro, auto_publish, layout, show_on_site }
  */
 export default function Gallery({ content, accent, tpl, wedding }: SectionProps) {
   const c = asRecord(content);
@@ -27,7 +27,8 @@ export default function Gallery({ content, accent, tpl, wedding }: SectionProps)
   const autoPublish = c['auto_publish'] === true;
   const showOnSite = c['show_on_site'] === true;
   const layout = readGalleryLayout(c['layout']);
-  const max = typeof c['max_items'] === 'number' && c['max_items'] > 0 ? (c['max_items'] as number) : 12;
+  // Tous les médias publiés (plafond de sécurité) ; la page galerie reste la vue complète.
+  const max = 60;
   const [items, setItems] = useState<Media[]>([]);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
