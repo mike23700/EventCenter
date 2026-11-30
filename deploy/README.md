@@ -259,6 +259,31 @@ cd ~/eventcenter-repo && git checkout -- server/package.json server/package-lock
 
 ---
 
+## 8 bis. Désactivation automatique des sites expirés
+
+Un site dont le délai est dépassé (date de fin d'accès passée, ou, sans date de fin, 14 jours après sa
+dernière étape) n'est déjà plus visible du public. Il est en plus **passé en « inactif »** automatiquement :
+
+- **Rien à configurer** : l'API le fait à son démarrage puis **toutes les heures** (journal :
+  `[expire] N site(s) désactivé(s) : …` dans `server/stderr.log` / `stdout.log`). Pour couper : variable
+  `EXPIRE_JOB=false` dans Setup Node.js App.
+- **Tâche cron (facultative, en plus)** : o2switch peut mettre l'application en veille quand personne ne la
+  visite ; une tâche cron garantit un passage chaque nuit. cPanel → **Tâches Cron** → « Ajouter une nouvelle
+  tâche cron » → Paramètres communs : **Une fois par jour** (`0 0 * * *`, ou mettre Heure = 3 pour 3 h du matin),
+  puis coller **telle quelle** cette commande (rien à remplacer) :
+
+  ```bash
+  PATH=$PATH:/usr/sbin:/usr/local/bin; cd ~/eventcenter-repo/server && $(ls -d ~/nodevenv/eventcenter-repo/server/*/bin/node | sort -V | tail -1) dist/expire.js >> ~/expire.log 2>&1
+  ```
+
+  Elle trouve seule la version de Node de l'application, et lit `DATABASE_URL` dans Setup Node.js App
+  (« Environment variables ») : aucun mot de passe à recopier. Résultat de chaque passage : fichier
+  `~/expire.log` (« aucun site expiré » ou la liste des sites désactivés).
+- **À la main** (Terminal cPanel, dans `~/eventcenter-repo/server`, environnement Node activé) :
+  `npm run expire -- --dry-run` liste les sites qui seraient désactivés sans rien modifier ; `npm run expire` les désactive.
+- **Rouvrir un site** : repousser d'abord sa date de fin d'accès, puis le réactiver (sinon il est
+  redésactivé au passage suivant).
+
 ## 9. Fichiers modifiés (revue de code)
 
 - **Serveur** :

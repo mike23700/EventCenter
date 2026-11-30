@@ -18,6 +18,7 @@ import { runMigrations } from './migrate';
 import { HttpError } from './httpError';
 import { securityHeaders, sameOriginWrites } from './security';
 import './types';
+import { scheduleExpiry } from './expire';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -156,6 +157,9 @@ async function start(): Promise<void> {
   }
   // Codes courts des invités créés avant la migration 21.
   backfillGuestShortCodes().catch(() => {});
+  // Sites dont le délai d'accès est dépassé → inactifs (au démarrage puis
+  // toutes les heures ; EXPIRE_JOB=false pour couper, voir expire.ts).
+  if (process.env.EXPIRE_JOB !== 'false') scheduleExpiry();
   app.listen(port, () => {
     console.log(`[api] listening on :${port}`);
   });

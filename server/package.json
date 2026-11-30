@@ -9,6 +9,8 @@
     "start": "node dist/index.js",
     "migrate": "node dist/migrate.js",
     "migrate:dev": "tsx src/migrate.ts",
+    "expire": "node dist/expire.js",
+    "expire:dev": "tsx src/expire.ts",
     "seed": "tsx src/seed.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
