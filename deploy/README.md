@@ -23,9 +23,9 @@ Performances + Modèles + Liens de partage » (novembre 2026), **adapté à l'h�
 
 ---
 
-> **Dernière version prête à déployer : dossier `2026-11-29/`** (paquets générés le 29 novembre 2026, commit
-> `5807d0a`, aucune migration) — suivre son `LISEZMOI.md`. Les zips ne sont pas dans git : les régénérer avec
-> `bash deploy/build.sh` si besoin.
+> **Dernière version prête à déployer : dossier `2026-11-30/`** (paquets générés le 30 novembre 2026, commit
+> `6e74d3c`, aucune migration) — suivre son `LISEZMOI.md`. Il remplace `2026-11-29/` (jamais déployé). Les zips
+> ne sont pas dans git : les régénérer avec `bash deploy/build.sh` si besoin.
 
 ## Contenu du dossier
 

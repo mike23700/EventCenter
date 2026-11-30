@@ -1,3 +1,5 @@
+> ⚠ **Remplacé par le dossier `2026-11-30/`** : ne pas déployer celui-ci (paquets retirés).
+
 # Mise à jour du 29 novembre 2026 — events.etan237.com
 
 Version : commit `5807d0a` (branche `main`, poussée sur GitHub).
