@@ -5,6 +5,8 @@
 # ⚠ Arrêtez d'abord « npm run dev » : le script réinstalle node_modules
 #   (npm ci), ce qui casse un serveur Vite en cours (page blanche).
 #   Ou bien : SKIP_CI=1 bash deploy/build.sh  (garde les node_modules actuels)
+#   WITH_MUSIC=1 : inclut les musiques proposées (installation neuve) ; sinon
+#   le paquet ne les contient pas et le serveur garde celles déjà en place.
 #
 # Produit, directement dans deploy/ :
 #   eventcenter-COMPLET.zip   tout ce qu'il faut (3 paquets + script maj-o2switch.sh + guide)
@@ -34,6 +36,10 @@ cp -r dist "$WORK/site/dist"
 # Vite recopie tout public/ dans dist/ : on retire les photos envoyées en
 # local (public/uploads), qui ne doivent jamais partir en production.
 rm -rf -- "${WORK:?}/site/dist/uploads"
+# Musiques proposées (~32 Mo) : déjà sur le serveur, conservées par
+# maj-o2switch.sh. Les inclure seulement pour une installation neuve ou si
+# elles changent :  WITH_MUSIC=1 bash deploy/build.sh
+[ "${WITH_MUSIC:-0}" = "1" ] || rm -rf -- "${WORK:?}/site/dist/music"
 cp -r server/dist "$WORK/api/server/dist"
 cp server/app.js server/package.json server/package-lock.json server/.env.example "$WORK/api/server/"
 # Migrations (lues par dist/migrate.js : server/sql/migrations).

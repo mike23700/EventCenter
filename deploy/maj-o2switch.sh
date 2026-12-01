@@ -110,10 +110,22 @@ ok "Base à jour"
 
 # ---------------------------------------------------------------------
 say "3/8 Remplacement du site et de l'API"
+# Musiques proposées (dist/music, ~32 Mo) : envoyées une seule fois ; un
+# paquet qui ne les contient pas garde celles déjà en place sur le serveur.
+KEEP_MUSIC=""
+if [ -d "$APP/dist/music" ] && ! unzip -l "$MAJ/1-site.zip" 'dist/music/*' >/dev/null 2>&1; then
+  KEEP_MUSIC="$(mktemp -d)"
+  mv "$APP/dist/music" "$KEEP_MUSIC/music"
+fi
 rm -rf "$APP/dist" "$APP/server/dist"
 unzip -o -q "$MAJ/1-site.zip" -d "$APP"
 unzip -o -q "$MAJ/2-api.zip" -d "$APP"
+if [ -n "$KEEP_MUSIC" ]; then
+  mv "$KEEP_MUSIC/music" "$APP/dist/music" && rmdir "$KEEP_MUSIC"
+  ok "Musiques conservées ($(ls "$APP/dist/music" | wc -l) fichiers)"
+fi
 [ -f "$APP/dist/index.html" ] && [ -f "$APP/server/dist/index.js" ] || die "Fichiers incomplets après extraction."
+[ -d "$APP/dist/music" ] || warn "Pas de dossier dist/music : les musiques proposées ne joueront pas (régénérer le paquet avec WITH_MUSIC=1)."
 ok "dist/ et server/dist/ remplacés"
 
 # ---------------------------------------------------------------------
