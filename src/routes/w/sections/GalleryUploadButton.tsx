@@ -1,14 +1,29 @@
-import { useState } from 'react';
-import { UploadCloud, Loader2, Check } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Camera, Check, ImagePlus, Loader2 } from 'lucide-react';
 import { db } from '../../../lib/db';
 import { uploadFile, validateGalleryFile } from '../../../lib/media';
+import CameraCapture from './CameraCapture';
 
 /**
- * Bouton d'upload d'une photo/vidéo par un invité — mis en attente de
- * modération, sauf si la section Galerie est en « publication immédiate »
- * (décidé par le serveur). Partagé entre le teaser « Galerie » du site
- * principal et la page galerie dédiée, pour un comportement identique.
+ * Envoi de photos / vidéos par un invité, de deux façons :
+ *  - « Prendre une photo ou vidéo » : appareil photo du téléphone (caméra
+ *    arrière, photo ou vidéo au choix) ; sur ordinateur, fenêtre webcam ;
+ *  - « Choisir dans la galerie » : une ou plusieurs photos / vidéos existantes.
+ * Mis en attente de modération, sauf si la section Galerie est en
+ * « publication immédiate » (décidé par le serveur). Partagé entre la section
+ * « Galerie » du site et la page galerie dédiée.
  */
+
+/** Écran tactile (téléphone, tablette) : l'appareil photo natif est le plus simple. */
+const isTouch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+/** Webcam utilisable (ordinateur, page en https ou sur localhost). */
+const hasWebcam = () => typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && window.isSecureContext;
+
+function thanks(n: number, published: boolean): string {
+  if (n > 1) return published ? `Merci ! ${n} médias publiés dans la galerie.` : `Merci ! ${n} médias envoyés, visibles après validation.`;
+  return published ? 'Merci ! Votre média est publié dans la galerie.' : 'Merci ! Votre média sera visible après validation.';
+}
+
 export default function GalleryUploadButton({
   weddingId,
   weddingSlug,
@@ -23,57 +38,97 @@ export default function GalleryUploadButton({
   /** Appelé après un envoi réussi (ex. recharger la galerie en publication immédiate). */
   onSent?: () => void;
 }) {
-  const [uploading, setUploading] = useState(false);
-  const [done, setDone] = useState(false);
+  const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const [sent, setSent] = useState(0);
   const [error, setError] = useState('');
+  const [webcamOpen, setWebcamOpen] = useState(false);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
 
-  async function pick(file: File | undefined) {
-    if (!file) return;
-    const sizeError = validateGalleryFile(file);
-    if (sizeError) {
-      setError(sizeError);
-      return;
+  async function send(files: File[]) {
+    if (files.length === 0) return;
+    for (const f of files) {
+      const sizeError = validateGalleryFile(f);
+      if (sizeError) {
+        setError(files.length > 1 ? `« ${f.name} » : ${sizeError}` : sizeError);
+        return;
+      }
     }
-    setUploading(true);
     setError('');
+    setUploading({ done: 0, total: files.length });
+    let ok = 0;
     try {
-      const type = file.type.startsWith('video') ? 'video' : 'image';
-      const path = await uploadFile(file, { bucket: 'media', folder: `weddings/${weddingSlug}/galerie-invites` });
-      // Statut (« en attente » ou publié) et auteur sont fixés par le serveur.
-      const { error } = await db.from('media').insert({
-        wedding_id: weddingId,
-        type,
-        storage_path: path,
-      });
-      if (error) throw error;
-      setDone(true);
-      onSent?.();
+      for (const file of files) {
+        const type = file.type.startsWith('video') ? 'video' : 'image';
+        const path = await uploadFile(file, { bucket: 'media', folder: `weddings/${weddingSlug}/galerie-invites` });
+        // Statut (« en attente » ou publié) et auteur sont fixés par le serveur.
+        const { error } = await db.from('media').insert({ wedding_id: weddingId, type, storage_path: path });
+        if (error) throw error;
+        ok++;
+        setUploading({ done: ok, total: files.length });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Envoi impossible');
     } finally {
-      setUploading(false);
+      setUploading(null);
+      if (cameraInput.current) cameraInput.current.value = '';
+      if (galleryInput.current) galleryInput.current.value = '';
+      if (ok > 0) {
+        setSent((n) => n + ok);
+        onSent?.();
+      }
     }
   }
 
-  if (done) {
-    return (
-      <p className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm" style={{ backgroundColor: `${accent}22`, color: accent }}>
-        <Check className="h-4 w-4" /> {autoPublish ? 'Merci ! Votre média est publié dans la galerie.' : 'Merci ! Votre média sera visible après validation.'}
-      </p>
-    );
+  function openCamera() {
+    if (!isTouch() && hasWebcam()) setWebcamOpen(true);
+    else cameraInput.current?.click();
   }
 
+  const busy = uploading !== null;
+  const pill = 'flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition disabled:opacity-60';
+
   return (
-    <div className="flex flex-col items-center gap-2">
-      <label
-        className="flex cursor-pointer items-center gap-2 rounded-full px-6 py-2.5 text-sm font-medium text-white transition hover:opacity-85"
-        style={{ backgroundColor: accent }}
-      >
-        {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
-        {uploading ? 'Envoi…' : 'Ajouter une photo ou vidéo'}
-        <input type="file" accept="image/*,video/*" className="hidden" disabled={uploading} onChange={(e) => pick(e.target.files?.[0])} />
-      </label>
+    <div className="flex flex-col items-center gap-3">
+      {/* Appareil photo natif (téléphone) : caméra arrière, photo ou vidéo. */}
+      <input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" className="hidden" onChange={(e) => send(Array.from(e.target.files ?? []))} />
+      <input ref={galleryInput} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => send(Array.from(e.target.files ?? []))} />
+
+      <div className="flex flex-col items-stretch gap-2 sm:flex-row">
+        <button type="button" onClick={openCamera} disabled={busy} className={`${pill} text-white hover:opacity-85`} style={{ backgroundColor: accent }}>
+          <Camera className="h-4 w-4" />
+          Prendre une photo ou vidéo
+        </button>
+        <button type="button" onClick={() => galleryInput.current?.click()} disabled={busy} className={`${pill} border hover:opacity-75`} style={{ borderColor: accent, color: accent }}>
+          <ImagePlus className="h-4 w-4" />
+          Choisir dans la galerie
+        </button>
+      </div>
+
+      {busy && (
+        <p className="flex items-center gap-2 text-sm" style={{ color: accent }}>
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Envoi… {uploading.total > 1 ? `${uploading.done} / ${uploading.total}` : ''}
+        </p>
+      )}
+      {!busy && sent > 0 && (
+        <p className="flex items-center gap-2 rounded-full px-5 py-2 text-sm" style={{ backgroundColor: `${accent}22`, color: accent }}>
+          <Check className="h-4 w-4" />
+          {thanks(sent, autoPublish)}
+        </p>
+      )}
       {error && <p className="text-xs text-red-600">{error}</p>}
+
+      {webcamOpen && (
+        <CameraCapture
+          accent={accent}
+          onClose={() => setWebcamOpen(false)}
+          onCapture={(file) => {
+            setWebcamOpen(false);
+            send([file]);
+          }}
+        />
+      )}
     </div>
   );
 }
