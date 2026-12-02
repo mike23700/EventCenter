@@ -1,3 +1,5 @@
+> ℹ **Déployé le 1ᵉʳ décembre.** Version suivante : dossier `2026-12-02/` (paquets de celui-ci retirés).
+
 # Mise à jour du 1ᵉʳ décembre 2026 — events.etan237.com
 
 Version : commit `b7d2b1d` (branche `main`, poussée sur GitHub).
