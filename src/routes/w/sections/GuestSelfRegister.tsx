@@ -5,6 +5,7 @@ import type { WeddingEvent } from '../../../types/database';
 import type { RsvpConfig } from '../../../lib/publicApi';
 import { eventKind } from '../../../lib/eventKinds';
 import { usePublicWedding } from '../publicContext';
+import { cleanPhoneInput, isValidPhone, phoneError } from '../../../lib/phone';
 
 /**
  * Formulaire d'auto-inscription : nom + téléphone, et — quand le programme
@@ -39,7 +40,7 @@ export default function GuestSelfRegister({
   const [name, setName] = useState(initialName);
   const [phone, setPhone] = useState('');
   // Téléphone obligatoire : il sert ensuite à retrouver son pass (nom + téléphone).
-  const phoneInvalid = phone.length > 0 && phone.length !== 9;
+  const phoneInvalid = phone.trim().length > 0 && !isValidPhone(phone);
   const phoneMissing = phone.length === 0;
   const selectable = (events ?? []).filter((e) => !e.parent_id);
   const [selectedEvents, setSelectedEvents] = useState<string[]>(selectable.map((e) => e.id));
@@ -76,15 +77,14 @@ export default function GuestSelfRegister({
         <label className="label">Votre numéro WhatsApp *</label>
         <input
           className="input"
-          placeholder="679..."
-          inputMode="numeric"
-          maxLength={9}
+          placeholder="679… ou +33 6 12 34 56 78"
+          inputMode="tel"
           value={phone}
-          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 9))}
+          onChange={(e) => setPhone(cleanPhoneInput(e.target.value))}
           style={{ backgroundColor: palette.background, borderColor: palette.border, color: palette.text }}
         />
         {phoneInvalid && (
-          <p className="mt-1 text-xs text-red-600">Le numéro doit comporter exactement 9 chiffres (ex. 679...).</p>
+          <p className="mt-1 text-xs text-red-600">{phoneError(phone)}</p>
         )}
       </div>
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { clearKnownGuest, saveKnownGuestToken } from './guestSession';
 import { lookupGuest, registerGuest, type PublicGuest } from '../../../lib/publicApi';
 import { usePublicWedding } from '../publicContext';
+import { isValidPhone } from '../../../lib/phone';
 
 export type GuestIdentity = PublicGuest;
 
@@ -32,7 +33,7 @@ export function useGuestIdentity(weddingId: string) {
 
   async function search() {
     const name = query.trim();
-    if (name.length < 2 || phone.length !== 9) return;
+    if (name.length < 2 || !isValidPhone(phone)) return;
     setError('');
     setStatus('searching');
     try {

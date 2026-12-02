@@ -15,6 +15,7 @@ import { SectionShell } from './shell';
 import { useGuestIdentity } from './useGuestIdentity';
 import GuestSelfRegister from './GuestSelfRegister';
 import { useTextStyle } from '../../../lib/textStyles';
+import { cleanPhoneInput, isValidPhone } from '../../../lib/phone';
 
 export interface MixedProps extends SectionProps {
   events: WeddingEvent[];
@@ -350,18 +351,17 @@ function QuestionnaireView({
               style={{ backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }}
             />
             <input
-              className="input sm:max-w-[10rem]"
-              placeholder="Téléphone (679...)"
-              inputMode="numeric"
-              maxLength={9}
+              className="input sm:max-w-[13rem]"
+              placeholder="Téléphone (679… ou +33…)"
+              inputMode="tel"
               value={id.phone}
-              onChange={(e) => id.setPhone(e.target.value.replace(/\D/g, '').slice(0, 9))}
+              onChange={(e) => id.setPhone(cleanPhoneInput(e.target.value))}
               onKeyDown={(e) => e.key === 'Enter' && id.search()}
               style={{ backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }}
             />
             <button
               onClick={id.search}
-              disabled={id.query.trim().length < 2 || id.phone.length !== 9 || guestStatus === 'searching'}
+              disabled={id.query.trim().length < 2 || !isValidPhone(id.phone) || guestStatus === 'searching'}
               className="rounded-full px-5 py-2.5 text-sm font-medium text-white disabled:opacity-40"
               style={{ backgroundColor: accent }}
             >

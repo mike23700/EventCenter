@@ -6,6 +6,7 @@ import { weddingIsAccessible } from '../policies';
 import { rateLimit } from '../security';
 import { GUEST_CODE_RE, LINK_CODE_RE, newGuestCode } from '../shortCode';
 import { eventWording } from '../eventWording';
+import { normalizePhone, phoneKey, PHONE_HINT } from '../phone';
 
 /**
  * API publique des invités (site /w/:slug), en remplacement de l'accès
@@ -43,11 +44,15 @@ function uuidOrThrow(v: unknown, label: string): string {
   return v;
 }
 
-function phone9(v: unknown): string {
-  const digits = String(v ?? '').replace(/\D/g, '');
-  const last9 = digits.length > 9 ? digits.slice(-9) : digits;
-  if (last9.length !== 9) throw new HttpError(400, 'Le numéro doit comporter 9 chiffres (ex. 679...).');
-  return last9;
+/**
+ * Numéro saisi par un visiteur (Cameroun ou étranger, voir phone.ts) :
+ * `stored` = format enregistré, `key` = 9 derniers chiffres (comparaison,
+ * compatible avec les numéros déjà enregistrés).
+ */
+function visitorPhone(v: unknown): { stored: string; key: string } {
+  const r = normalizePhone(typeof v === 'string' || typeof v === 'number' ? v : '');
+  if (r.error !== null || !r.phone) throw new HttpError(400, r.error ?? `Indiquez votre numéro. ${PHONE_HINT}.`);
+  return { stored: r.phone, key: phoneKey(r.phone) };
 }
 
 
@@ -178,7 +183,7 @@ router.post('/guest/lookup', lookupLimit, async (req, res, next) => {
     const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     const name = String(req.body?.name ?? '').trim();
     if (name.length < 2 || name.length > 80) throw new HttpError(400, 'Indiquez votre nom.');
-    const phone = phone9(req.body?.phone);
+    const phone = visitorPhone(req.body?.phone);
     await assertAccessible(weddingId);
 
     const pattern = `%${name.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -189,7 +194,7 @@ router.post('/guest/lookup', lookupLimit, async (req, res, next) => {
           and right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = $3
         order by created_at
         limit 2`,
-      [weddingId, pattern, phone],
+      [weddingId, pattern, phone.key],
     );
     if (rows.length === 0) {
       res.status(404).json({
@@ -216,7 +221,7 @@ router.post('/guest/register', registerLimit, async (req, res, next) => {
     const weddingId = uuidOrThrow(req.body?.weddingId, 'Événement');
     const name = String(req.body?.name ?? '').trim().replace(/\s+/g, ' ');
     if (name.length < 2 || name.length > 80) throw new HttpError(400, 'Indiquez votre nom (2 à 80 caractères).');
-    const phone = phone9(req.body?.phone);
+    const phone = visitorPhone(req.body?.phone);
     await assertAccessible(weddingId);
     const cfg = await rsvpConfig(weddingId);
 
@@ -255,7 +260,7 @@ router.post('/guest/register', registerLimit, async (req, res, next) => {
 
       const { rows: dup } = await client.query(
         `select 1 from guests where wedding_id = $1 and right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 9) = $2 limit 1`,
-        [weddingId, phone],
+        [weddingId, phone.key],
       );
       if (dup.length > 0) {
         await client.query('rollback');
@@ -279,7 +284,7 @@ router.post('/guest/register', registerLimit, async (req, res, next) => {
         `insert into guests (id, wedding_id, name, phone, plus_ones, invited_events, qr_token, category, short_code)
          values ($1, $2, $3, $4, 0, $5::uuid[], $6, $7, $8)
          returning ${GUEST_COLS}`,
-        [randomUUID(), weddingId, name, phone, invitedEvents, randomUUID(), category?.id ?? null, newGuestCode()],
+        [randomUUID(), weddingId, name, phone.stored, invitedEvents, randomUUID(), category?.id ?? null, newGuestCode()],
       );
       await client.query('commit');
       res.json({ data: rows[0], error: null });

@@ -10,6 +10,7 @@ import { validateSplashFile, uploadFile, storageUrl } from '../../../lib/media';
 import type { Wedding, Database } from '../../../types/database';
 import MediaUploader from '../../../components/MediaUploader';
 import { AdminPageSkeleton } from '../../../components/Skeleton';
+import { cleanPhoneInput, normalizePhone, PHONE_HINT, phoneError } from '../../../lib/phone';
 
 /**
  * Crée le compte client via `POST /api/admin/clients` (le super-admin est
@@ -128,8 +129,9 @@ export default function WeddingForm() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
-    if (contactPhone && contactPhone.length !== 9) {
-      setError('Le téléphone de contact doit comporter exactement 9 chiffres (ex. 679...).');
+    const contact = normalizePhone(contactPhone);
+    if (contact.error !== null) {
+      setError(`Téléphone de contact : ${contact.error}`);
       return;
     }
     setSaving(true);
@@ -142,7 +144,7 @@ export default function WeddingForm() {
       slug: finalSlug,
       event_type: eventType,
       template,
-      contact_phone: contactPhone.trim() || null,
+      contact_phone: contact.phone || null,
       theme: { ...themeRest, primaryColor },
       logo: logoPath || null,
       splash_media_url: splashPath || null,
@@ -278,12 +280,12 @@ export default function WeddingForm() {
           <input
             id="contactPhone"
             className="input"
-            inputMode="numeric"
-            maxLength={9}
+            inputMode="tel"
             value={contactPhone}
-            onChange={(e) => setContactPhone(e.target.value.replace(/\D/g, '').slice(0, 9))}
-            placeholder="679..."
+            onChange={(e) => setContactPhone(cleanPhoneInput(e.target.value))}
+            placeholder="679… ou +33 6 12 34 56 78"
           />
+          <p className={`mt-1 text-[11px] ${phoneError(contactPhone) ? 'text-red-600' : 'text-ink-secondary'}`}>{phoneError(contactPhone) ?? PHONE_HINT}</p>
         </div>
         </div>
 

@@ -10,6 +10,7 @@ import { generateGuestQrDataUrl } from '../../../lib/guestQr';
 import { buildInviteMessage, coupleLabel, guestRef, invitationTheme, personalInviteUrl, whatsappLink } from '../../../lib/invitation';
 import GuestImportModal from '../../../components/GuestImportModal';
 import { AdminPageSkeleton } from '../../../components/Skeleton';
+import { cleanPhoneInput, formatPhone, normalizePhone, PHONE_HINT, phoneError } from '../../../lib/phone';
 
 /** Copier le lien personnel / l'envoyer par WhatsApp. */
 function GuestInviteActions({ wedding, guest }: { wedding: Wedding; guest: Guest }) {
@@ -351,15 +352,16 @@ export default function GuestsEditor() {
 
   async function saveDraft() {
     if (!draft || !draft.name.trim()) return;
-    if (draft.phone && draft.phone.length !== 9) {
-      setError('Le numéro doit comporter exactement 9 chiffres (ex. 679...).');
+    const normalized = normalizePhone(draft.phone);
+    if (normalized.error !== null) {
+      setError(normalized.error);
       return;
     }
     setSaving(true);
     setError('');
     const payload = {
       name: draft.name.trim(),
-      phone: draft.phone.trim() || null,
+      phone: normalized.phone || null,
       plus_ones: Math.max(0, Math.min(20, Math.floor(draft.plus_ones || 0))),
       category: draft.category || null,
       invited_events: draft.invited_events,
@@ -606,12 +608,12 @@ export default function GuestsEditor() {
               <label className="label">Téléphone</label>
               <input
                 className="input"
-                inputMode="numeric"
-                maxLength={9}
+                inputMode="tel"
                 value={draft.phone}
-                onChange={(e) => setDraft({ ...draft, phone: e.target.value.replace(/\D/g, '').slice(0, 9) })}
-                placeholder="679..."
+                onChange={(e) => setDraft({ ...draft, phone: cleanPhoneInput(e.target.value) })}
+                placeholder="679… ou +33 6 12 34 56 78"
               />
+              <p className={`mt-1 text-[11px] ${phoneError(draft.phone) ? 'text-red-600' : 'text-ink-secondary'}`}>{phoneError(draft.phone) ?? PHONE_HINT}</p>
             </div>
             <div>
               <label className="label">Accompagnant(s)</label>
@@ -671,7 +673,7 @@ export default function GuestsEditor() {
             </button>
             <button
               onClick={saveDraft}
-              disabled={saving || !draft.name.trim() || (draft.phone.length > 0 && draft.phone.length !== 9)}
+              disabled={saving || !draft.name.trim() || phoneError(draft.phone) !== null}
               className="btn-primary"
             >
               <Check className="h-4 w-4" /> {saving ? '…' : 'Enregistrer'}
@@ -747,7 +749,7 @@ export default function GuestsEditor() {
                       />
                     </td>
                     <td className="px-4 py-3 font-medium text-ink">{g.name}{waSent[g.id] && <span className="ml-1 rounded-full bg-emerald-50 px-1.5 text-[10px] font-medium text-emerald-700" title={`Invitation envoyée sur WhatsApp le ${new Date(waSent[g.id]).toLocaleString('fr-FR')} (depuis cet appareil)`}>WhatsApp ✓</span>}{(g.plus_ones ?? 0) > 0 && <span className="ml-1 rounded-full bg-paper-cream px-1.5 text-xs text-ink-secondary" title="Accompagnants">+{g.plus_ones}</span>}{g.category && categories.find((c) => c.id === g.category) && <span className="ml-1 rounded-full border border-gold/40 px-1.5 text-[10px] text-gold">{categories.find((c) => c.id === g.category)!.label}</span>}</td>
-                    <td className="px-4 py-3 text-ink-secondary">{g.phone ?? '—'}</td>
+                    <td className="px-4 py-3 text-ink-secondary">{g.phone ? formatPhone(g.phone) : '—'}</td>
                     <td className="px-4 py-3">
                       {(g.invited_events ?? []).length === 0 ? (
                         <span className="text-xs text-ink-secondary/70">Toutes ?</span>

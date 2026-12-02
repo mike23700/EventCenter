@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Download, FileSpreadsheet, Loader2, UploadCloud, 
 import { readSheet } from 'read-excel-file/browser';
 import { db } from '../lib/db';
 import type { Guest, WeddingEvent } from '../types/database';
+import { DEFAULT_COUNTRY_CODES, formatPhone, normalizePhone, phoneKey } from '../lib/phone';
 
 /**
  * Invités → « Importer (Excel) » : lit un fichier .xlsx (ou .csv), montre un
@@ -49,15 +50,11 @@ const COLS = {
   events: ['etapes', 'etape', 'evenements', 'invite a', 'convie a', 'events'],
 };
 
-/** Numéro à 9 chiffres (indicatif 237 / 00237 / +237 retiré). */
-export function normalizePhone(raw: string): { phone: string | null; warning: string | null } {
-  const digits = raw.replace(/\D/g, '');
-  if (!digits) return { phone: null, warning: null };
-  let d = digits;
-  if (d.length > 9 && d.startsWith('00237')) d = d.slice(5);
-  else if (d.length > 9 && d.startsWith('237')) d = d.slice(3);
-  if (d.length !== 9) return { phone: null, warning: `numéro « ${raw} » ignoré (9 chiffres attendus)` };
-  return { phone: d, warning: null };
+/** Numéro d'une cellule : Cameroun ou étranger (règles dans lib/phone.ts). */
+export function importPhone(raw: string, defaultCountry: string): { phone: string | null; warning: string | null } {
+  const r = normalizePhone(raw, defaultCountry);
+  if (r.error !== null) return { phone: null, warning: `numéro « ${raw} » ignoré : ${r.error.replace(/\.$/, '')}` };
+  return { phone: r.phone || null, warning: null };
 }
 
 /** Lecture d'un CSV simple (séparateur « ; » ou « , », guillemets gérés). */
@@ -97,6 +94,7 @@ export function parseGuestRows(
   events: WeddingEvent[],
   categories: Category[],
   existing: Guest[],
+  defaultCountry = '237',
 ): { rows: ParsedRow[]; missingName: boolean } {
   const headerIndex = table.findIndex((r) => r.some((c) => columnOf(c) === 'name'));
   if (headerIndex < 0) return { rows: [], missingName: true };
@@ -105,7 +103,8 @@ export function parseGuestRows(
     const i = header.indexOf(key);
     return i >= 0 ? (r[i] ?? '').trim() : '';
   };
-  const key = (name: string, phone: string | null) => `${norm(name)}|${phone ?? ''}`;
+  // Doublon : même nom et mêmes 9 derniers chiffres (quel que soit le format enregistré).
+  const key = (name: string, phone: string | null) => `${norm(name)}|${phoneKey(phone)}`;
   const seen = new Set(existing.map((g) => key(g.name, g.phone)));
   const eventByName = new Map(events.map((e) => [norm(e.name), e.id]));
   const allEvents = events.map((e) => e.id);
@@ -117,7 +116,7 @@ export function parseGuestRows(
     const warnings: string[] = [];
     const first = col(r, 'firstName');
     const name = [first, col(r, 'name')].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
-    const { phone, warning } = normalizePhone(col(r, 'phone'));
+    const { phone, warning } = importPhone(col(r, 'phone'), defaultCountry);
     if (warning) warnings.push(warning);
 
     let plus = 0;
@@ -176,6 +175,9 @@ export default function GuestImportModal({
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<ParsedRow[] | null>(null);
+  // Tableau lu (gardé pour relire les numéros si l'indicatif par défaut change).
+  const [table, setTable] = useState<string[][] | null>(null);
+  const [defaultCountry, setDefaultCountry] = useState('237');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -199,7 +201,8 @@ export default function GuestImportModal({
         setError('Format non pris en charge : utilisez un fichier Excel .xlsx (ou .csv). Les anciens .xls sont à réenregistrer en .xlsx.');
         return;
       }
-      const parsed = parseGuestRows(table, events, categories, existing);
+      setTable(table);
+      const parsed = parseGuestRows(table, events, categories, existing, defaultCountry);
       if (parsed.missingName) {
         setError('Colonne « Nom » introuvable : la première ligne doit contenir les titres de colonnes (Nom, Téléphone…).');
         return;
@@ -259,6 +262,7 @@ export default function GuestImportModal({
       ['Nom', 'Prénom', 'Téléphone', 'Accompagnants', 'Catégorie', 'Étapes'],
       ['Ngono', 'Marie', '677123456', '1', cat, ev.slice(0, 2).join(', ')],
       ['Kamga', 'Paul', '+237 690 11 22 33', '0', '', ''],
+      ['Dupont', 'Claire', '+33 6 12 34 56 78', '1', '', ''],
     ];
     const csv = '﻿' + lines.map((l) => l.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -280,7 +284,7 @@ export default function GuestImportModal({
             <p className="font-medium text-ink">Importer une liste d'invités</p>
             <p className="text-xs text-ink-secondary">
               Fichier Excel (.xlsx) ou CSV. Première ligne : les titres des colonnes — <b>Nom</b> (obligatoire),
-              Prénom, Téléphone, Accompagnants (ou Places), Catégorie, Étapes (séparées par des virgules ; vide = toutes).
+              Prénom, Téléphone (Cameroun ou étranger : +33…, +32…), Accompagnants (ou Places), Catégorie, Étapes (séparées par des virgules ; vide = toutes).
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="text-ink-secondary hover:text-ink" title="Fermer">
@@ -299,6 +303,23 @@ export default function GuestImportModal({
             </button>
           </div>
           {fileName && <p className="text-xs text-ink-secondary">Fichier : {fileName}</p>}
+          <div className="flex flex-wrap items-center gap-2 rounded-xl bg-paper-warm px-3 py-2 text-xs text-ink-secondary">
+            <label htmlFor="import-country" className="font-medium text-ink">Numéros sans indicatif (ex. 06 12 34 56 78) :</label>
+            <select
+              id="import-country"
+              className="input !w-auto !py-1 text-xs"
+              value={defaultCountry}
+              onChange={(e) => {
+                const cc = e.target.value;
+                setDefaultCountry(cc);
+                // Fichier déjà lu : on relit les numéros avec le nouvel indicatif.
+                if (table) setRows(parseGuestRows(table, events, categories, existing, cc).rows);
+              }}
+            >
+              {DEFAULT_COUNTRY_CODES.map((c) => <option key={c.code} value={c.code}>{c.label}</option>)}
+            </select>
+            <span>Les numéros avec « + » ou « 00 » gardent leur propre indicatif ; 9 chiffres = Cameroun.</span>
+          </div>
           {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
           {rows && (
@@ -325,7 +346,7 @@ export default function GuestImportModal({
                       <tr key={r.line} className={r.error || r.duplicate ? 'bg-red-50/50 text-ink-secondary' : ''}>
                         <td className="px-3 py-1.5">{r.line}</td>
                         <td className="px-3 py-1.5 font-medium text-ink">{r.name || '—'}</td>
-                        <td className="px-3 py-1.5">{r.phone ?? '—'}</td>
+                        <td className="whitespace-nowrap px-3 py-1.5">{r.phone ? formatPhone(r.phone) : '—'}</td>
                         <td className="px-3 py-1.5">{r.plus_ones || ''}</td>
                         <td className="px-3 py-1.5">{categories.find((c) => c.id === r.category)?.label ?? ''}</td>
                         <td className="px-3 py-1.5">{r.invited_events.length === events.length ? 'Toutes' : r.invited_events.map(evName).join(', ') || 'Aucune'}</td>

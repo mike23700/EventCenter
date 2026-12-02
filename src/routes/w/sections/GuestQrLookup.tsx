@@ -4,6 +4,7 @@ import { lookupGuest } from '../../../lib/publicApi';
 import type { TemplateDef } from '../../../lib/templates';
 import GuestQrCard, { type QrGuest } from './GuestQrCard';
 import { clearKnownGuest } from './guestSession';
+import { cleanPhoneInput, isValidPhone } from '../../../lib/phone';
 
 /**
  * « Retrouver mon pass » : nom ET téléphone utilisé à l'inscription. La
@@ -25,7 +26,7 @@ export default function GuestQrLookup({
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
 
-  const canSearch = name.trim().length >= 2 && phone.length === 9;
+  const canSearch = name.trim().length >= 2 && isValidPhone(phone);
 
   async function search() {
     if (!canSearch) return;
@@ -74,11 +75,10 @@ export default function GuestQrLookup({
         <label className="label">Votre téléphone</label>
         <input
           className="input"
-          placeholder="679..."
-          inputMode="numeric"
-          maxLength={9}
+          placeholder="679… ou +33 6 12 34 56 78"
+          inputMode="tel"
           value={phone}
-          onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 9))}
+          onChange={(e) => setPhone(cleanPhoneInput(e.target.value))}
           onKeyDown={(e) => e.key === 'Enter' && search()}
           style={field}
         />
