@@ -29,7 +29,8 @@ export function useInvitedGuest(weddingId: string | undefined) {
     let active = true;
     (async () => {
       if (token) {
-        const g = INVITE_TOKEN_RE.test(token) ? await resolveGuest(weddingId, token).catch(() => null) : null;
+        // undefined = serveur injoignable : on ne dit PAS « lien plus valide ».
+        const g = INVITE_TOKEN_RE.test(token) ? await resolveGuest(weddingId, token).catch(() => undefined) : null;
         if (!active) return;
         if (g) {
           setGuest(g);
@@ -38,14 +39,15 @@ export function useInvitedGuest(weddingId: string | undefined) {
           setLoading(false);
           return;
         }
-        setInvalidLink(true);
+        if (g === null) setInvalidLink(true);
       }
       const known = getKnownGuestToken(weddingId);
       if (known) {
-        const g = await resolveGuest(weddingId, known).catch(() => null);
+        const g = await resolveGuest(weddingId, known).catch(() => undefined);
         if (!active) return;
         if (g) setGuest(g);
-        else clearKnownGuest(weddingId);
+        // Oublié seulement si le serveur répond qu'il n'existe plus (pas en cas de panne).
+        else if (g === null) clearKnownGuest(weddingId);
       }
       if (active) setLoading(false);
     })();

@@ -43,25 +43,61 @@ export interface PublicPass {
 
 export class PublicApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Serveur indisponible ou réseau coupé (et non une réponse de l'application). */
+  busy: boolean;
+  constructor(message: string, status: number, busy = false) {
     super(message);
     this.status = status;
+    this.busy = busy;
   }
 }
 
+/** Réponses de l'hébergeur quand l'application ne répond pas (redémarrage, trop de visiteurs à la fois). */
+const BUSY_STATUSES = [502, 503, 504];
+const BUSY_MESSAGE = 'Le site est momentanément surchargé ou en cours de redémarrage. Réessayez dans quelques secondes.';
+/** Pauses avant les nouveaux essais (en ms). */
+const RETRY_DELAYS = [1200, 3000];
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Appel à l'API publique. Si l'hébergeur répond « indisponible » (502 / 503 /
+ * 504 : l'application ne l'a pas reçu) ou si le réseau coupe, on réessaie
+ * automatiquement deux fois ; sinon on renvoie l'erreur de l'application.
+ * Une erreur « indisponible » porte `busy = true` (à ne pas confondre avec
+ * une vraie réponse comme « lien inconnu »).
+ */
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`/api/public${path}`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = json?.error?.message ?? json?.error ?? `Erreur ${res.status}`;
-    throw new PublicApiError(typeof msg === 'string' ? msg : `Erreur ${res.status}`, res.status);
+  for (let attempt = 0; ; attempt++) {
+    let res: Response;
+    try {
+      res = await fetch(`/api/public${path}`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      if (attempt < RETRY_DELAYS.length) {
+        await wait(RETRY_DELAYS[attempt]);
+        continue;
+      }
+      throw new PublicApiError('Connexion impossible. Vérifiez votre connexion Internet puis réessayez.', 0, true);
+    }
+    if (BUSY_STATUSES.includes(res.status)) {
+      if (attempt < RETRY_DELAYS.length) {
+        await wait(RETRY_DELAYS[attempt]);
+        continue;
+      }
+      throw new PublicApiError(BUSY_MESSAGE, res.status, true);
+    }
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = json?.error?.message ?? json?.error ?? `Erreur ${res.status}`;
+      throw new PublicApiError(typeof msg === 'string' ? msg : `Erreur ${res.status}`, res.status);
+    }
+    return json.data as T;
   }
-  return json.data as T;
 }
 
 /** Étapes d'un lien de partage (null si le code est inconnu). */

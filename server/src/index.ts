@@ -19,6 +19,7 @@ import { HttpError } from './httpError';
 import { securityHeaders, sameOriginWrites } from './security';
 import './types';
 import { scheduleExpiry } from './expire';
+import { pool } from './db';
 
 const isProd = process.env.NODE_ENV === 'production';
 
@@ -52,6 +53,16 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 
+// Contrôle de vie, très léger : appelé par une tâche cron toutes les 5 min
+// pour qu'o2switch (Passenger) ne mette pas l'application en veille — chaque
+// réveil peut faire échouer en « 503 » la demande d'un invité. Garde aussi
+// une connexion à la base active. Toujours 200 (db: false si la base ne répond pas).
+app.get('/api/health', async (_req, res) => {
+  const started = Date.now();
+  const db = await pool.query('select 1').then(() => true).catch(() => false);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true, db, ms: Date.now() - started, uptime: Math.round(process.uptime()) });
+});
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/upload', uploadRoutes);
