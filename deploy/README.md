@@ -23,8 +23,8 @@ Performances + Modèles + Liens de partage » (novembre 2026), **adapté à l'h�
 
 ---
 
-> **Dernière version prête à déployer : dossier `2026-12-02/`** (paquets générés le 2 décembre 2026, commit
-> `7d42c2a`, aucune migration) — suivre son `LISEZMOI.md`. Les zips ne sont pas dans git : les régénérer avec
+> **Dernière version prête à déployer : dossier `2026-12-09/`** (paquets générés le 9 décembre 2026, commit
+> `1d696b4`, aucune migration) — suivre son `LISEZMOI.md`. Les zips ne sont pas dans git : les régénérer avec
 > `bash deploy/build.sh` (ajouter `WITH_MUSIC=1` pour inclure les musiques, nécessaire seulement pour une
 > installation neuve : sinon le serveur garde celles déjà en place).
 
@@ -280,6 +280,8 @@ dernière étape) n'est déjà plus visible du public. Il est en plus **passé e
   Elle trouve seule la version de Node de l'application, et lit `DATABASE_URL` dans Setup Node.js App
   (« Environment variables ») : aucun mot de passe à recopier. Résultat de chaque passage : fichier
   `~/expire.log` (« aucun site expiré » ou la liste des sites désactivés).
+- **Garder l'application éveillée** (évite les « 503 » au réveil) : autre tâche cron, **toutes les cinq
+  minutes** (`*/5 * * * *`) : `curl -s -o /dev/null https://events.etan237.com/api/health`
 - **À la main** (Terminal cPanel, dans `~/eventcenter-repo/server`, environnement Node activé) :
   `npm run expire -- --dry-run` liste les sites qui seraient désactivés sans rien modifier ; `npm run expire` les désactive.
 - **Rouvrir un site** : repousser d'abord sa date de fin d'accès, puis le réactiver (sinon il est
