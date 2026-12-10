@@ -1,0 +1,38 @@
+﻿Nom;Prénom;Téléphone;Accompagnants;Catégorie;Étapes;Table;Ce qui est testé (colonne ignorée)
+Ngono;Marie;677123456;1;Famille;Dot;;TÉL : Cameroun 9 chiffres
+Kamga;Paul;6 90 11 22 33;0;Amie;Mairie;;TÉL : Cameroun avec espaces
+Essomba;Jeanne;+237 655 44 33 22;0;Famille;Dot, Mairie;;TÉL : Cameroun avec +237
+Fotso;Alain;00237699887766;0;Kior;Dot;;TÉL : Cameroun avec 00237
+Dupont;Claire;+33 6 12 34 56 78;0;Amie;Mairie;;TÉL : France avec +33
+Martin;Julien;0033 7 89 01 23 45;0;Amie;Dot;;TÉL : France avec 0033
+Moreau;Sophie;33645871236;0;Amie;;;"TÉL : France sans + (Excel l'enlève) ; Étapes vide = toutes"
+Tremblay;Isabelle;+1 (514) 555-0199;0;Famille;Toutes;;"TÉL : Canada (parenthèses, tiret) ; Étapes « Toutes »"
+Durand;Émilie;06 98 76 54 32;0;Amie;Mairie;;TÉL : français SANS indicatif → ignoré (Cameroun) / +33 (réglage France)
+Atangana;Luc;;0;Famille;Dot;;TÉL : vide → invité sans numéro
+Abena;Sylvie;12345;0;Famille;Dot;;TÉL : trop court → numéro ignoré, invité gardé
+Bilong;Rose;677000555;3;Famille;Dot;;ACCOMPAGNANTS : 3
+Onana;Bertrand;677000444;x;Amie;Mairie;;ACCOMPAGNANTS : « x » → ignoré (0), avertissement
+Mbarga;Hervé;690110004;0;famille;Dot;;CATÉGORIE : minuscules → Famille
+Tchoupo;Eric;677000111;0;Voisins;Dot;;CATÉGORIE : inconnue → laissée vide, avertissement
+Kanga;Didier;655110007;0;collegue;Mairie;;CATÉGORIE : collegue
+Nkoulou;Brice;690110005;0;Amie;mairie;;ÉTAPES : minuscule → Mairie
+Abega;Théo;690110006;0;Amie;Dot / Mairie;;ÉTAPES : séparées par « / »
+Eyidi;Paulin;690110007;0;Amie;Dot et Mairie;;ÉTAPES : séparées par « et »
+Ekotto;Rita;690110008;0;Amie;Dot, Baptême;;ÉTAPES : « Baptême » inconnue → avertissement, Dot gardée
+Zebaze;Zoé;677110001;0;Famille;Dot;Yokai;TABLE : existante (Dot) → placée à Yokai
+Owona;Carine;677110003;0;Amie;Dot;  yokai  ;TABLE : minuscules + espaces → Yokai
+Ébodé;Émilie;+33 6 11 22 33 44;0;Amie;Mairie;Yokai;TABLE : Yokai est à la Dot, pas conviée → SANS table
+Yemga;Yves;655110008;0;Famille;Dot, Mairie;Table 1;TABLE : nouvelle « Table 1 » → créée (générale), placé
+Moukoko;Paul;655110011;0;Amie;Mairie;table 1;TABLE : même « Table 1 » en minuscules → même table
+Kouassi;Aya;655110012;0;Kior;Dot;Table d'honneur;TABLE : nouvelle avec apostrophe → créée (générale)
+Fouda;Martine;655110013;0;Famille;Dot, Mairie;Dot: Yokai, Mairie: Table 5;PAR ÉTAPE : Yokai (Dot) + Table 5 créée DANS la Mairie
+Ondoa;Serge;655110014;1;Amie;Dot, Mairie;"dot : Table 1 ; mairie : Table 5";"PAR ÉTAPE : minuscules et « ; » → Table 1 (générale) + Table 5 (Mairie)"
+Bella;Nadège;655110015;0;Amie;Mairie;Dot: Yokai, Mairie: Table 5;PAR ÉTAPE : pas conviée à la Dot → avertissement, seulement Table 5
+Ewondo;Patrick;655110016;0;Amie;Dot;Baptême: Table 3;PAR ÉTAPE : étape inconnue → avertissement, sans table
+Ayissi;Joël;655110017;0;Amie;Dot;Dot: Yokai, Dot: Table 1;PAR ÉTAPE : Dot deux fois → avertissement, Yokai gardée
+Mvondo;Lucie;655110018;0;Amie;Dot, Mairie;Mairie: Table 7;PAR ÉTAPE : seulement Mairie → Table 7 créée dans la Mairie, rien pour la Dot
+aboa;bertrand;655110019;0;Amie;Dot;;TRI : nom en minuscules, trié avec les autres (A → Z)
+Éyéné;Éloïse;655110020;0;Amie;Dot;;RECHERCHE : « eyene » (sans accents) la trouve
+Zang;Zacharie;655110021;0;Amie;Mairie;;TRI : dernier en A → Z, premier en Z → A
+;;699000333;0;Amie;Dot;;ERREUR : nom manquant → ligne ignorée
+Ngono;Marie;+237677123456;1;Famille;Dot;;DOUBLON de la ligne 2 (même nom, numéro écrit autrement) → ignorée
