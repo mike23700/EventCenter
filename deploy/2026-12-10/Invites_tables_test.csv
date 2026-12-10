@@ -1,0 +1,13 @@
+﻿Nom;Prénom;Téléphone;Accompagnants;Catégorie;Étapes;Table;Ce qui est testé (colonne ignorée)
+Zebaze;Zoé;677110001;0;Famille;Dot;Yokai;Table existante (Dot) : placée à Yokai
+Abena;Abel;677110002;1;Amis;Dot, Mairie;Yokai;Convié à Dot et Mairie : placé à Yokai (Dot)
+Ébodé;Émilie;+33 6 11 22 33 44;0;Amis;Mairie;Yokai;Pas conviée à la Dot : importée SANS table
+Mbarga;Hervé;690110004;2;Famille;;Table 1;Nouvelle table « Table 1 » créée (générale), placé
+Nkoulou;Brice;690110005;0;Collègues;Mairie;Table 1;Même nouvelle table : placé
+Owona;Carine;;0;Amis;Dot;table 1;Même table écrite en minuscules : placée à Table 1
+Kanga;Didier;655110007;0;;;Table d'honneur;Nouvelle table avec apostrophe : créée, placé
+Yemga;Yves;655110008;0;Famille;Dot;;Sans table : importé sans table
+aboa;bertrand;655110009;0;Amis;;;Nom en minuscules : tri A→Z sans tenir compte des majuscules
+Éyéné;Éloïse;655110010;0;Amis;Dot;Yokai;"Accents : la recherche « eyene » la trouve ; placée à Yokai"
+Moukoko;Paul;655110011;0;Amis;Mairie, Dot;  Yokai  ;Espaces autour du nom de table : placé à Yokai
+Tchana;Linda;655110012;1;Famille;Mairie;Table 2;"Nouvelle table « Table 2 » ; conviée Mairie seulement : placée (table générale)"

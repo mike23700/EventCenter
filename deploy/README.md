@@ -23,8 +23,8 @@ Performances + Modèles + Liens de partage » (novembre 2026), **adapté à l'h�
 
 ---
 
-> **Dernière version prête à déployer : dossier `2026-12-09/`** (paquets générés le 9 décembre 2026, commit
-> `1d696b4`, aucune migration) — suivre son `LISEZMOI.md`. Les zips ne sont pas dans git : les régénérer avec
+> **Dernière version prête à déployer : dossier `2026-12-10/`** (paquets générés le 10 décembre 2026, commit
+> `d8589dc`, aucune migration) — suivre son `LISEZMOI.md`. Les zips ne sont pas dans git : les régénérer avec
 > `bash deploy/build.sh` (ajouter `WITH_MUSIC=1` pour inclure les musiques, nécessaire seulement pour une
 > installation neuve : sinon le serveur garde celles déjà en place).
 
