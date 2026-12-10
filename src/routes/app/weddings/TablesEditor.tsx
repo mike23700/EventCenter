@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import SuccessModal from '../../../components/SuccessModal';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, Trash2, X, Users2, CheckCircle2 } from 'lucide-react';
+import { Plus, Trash2, X, Users2, CheckCircle2, ListChecks } from 'lucide-react';
 import { db } from '../../../lib/db';
 import type { Wedding, WeddingEvent, Guest, TablePlan, TableAssignment } from '../../../types/database';
 import { AdminPageSkeleton } from '../../../components/Skeleton';
+import TableDetailModal from '../../../components/TableDetailModal';
 
 const GENERAL = '__general__';
 const CAPACITIES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -34,6 +35,8 @@ export default function TablesEditor() {
   const [confirmingDelete, setConfirmingDelete] = useState<TablePlan | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [success, setSuccess] = useState('');
+  // Table ouverte dans la fenêtre de détail (liste, recherche, actions groupées).
+  const [openTableId, setOpenTableId] = useState<string | null>(null);
   const closeSuccess = useCallback(() => setSuccess(''), []);
 
   async function reload() {
@@ -185,7 +188,14 @@ export default function TablesEditor() {
       <div key={t.id} className="card space-y-3">
         <div className="flex items-start justify-between">
           <div>
-            <p className="font-display text-lg font-bold text-ink">{t.name}</p>
+            <button
+              type="button"
+              onClick={() => setOpenTableId(t.id)}
+              className="text-left font-display text-lg font-bold text-ink hover:text-gold hover:underline"
+              title="Ouvrir la liste des personnes de cette table"
+            >
+              {t.name}
+            </button>
             <p className="text-xs text-ink-secondary">
               {tableGuests.length}{t.capacity ? ` / ${t.capacity}` : ''} invité{tableGuests.length > 1 ? 's' : ''}
               {tableGuests.length > 0 && ` · ${presentCount} présent${presentCount > 1 ? 's' : ''}`}
@@ -198,6 +208,9 @@ export default function TablesEditor() {
                 <CheckCircle2 className="h-3.5 w-3.5" /> Table complète
               </span>
             )}
+            <button onClick={() => setOpenTableId(t.id)} className="btn-outline !px-2.5 !py-1.5 text-xs" title="Liste, recherche, tri, retirer, transférer…">
+              <ListChecks className="h-4 w-4" /> Liste
+            </button>
             <button onClick={() => setConfirmingDelete(t)} className="btn-outline !px-2 hover:!border-red-300 hover:!text-red-600" title="Supprimer la table">
               <Trash2 className="h-4 w-4" />
             </button>
@@ -371,6 +384,18 @@ export default function TablesEditor() {
           </div>
         );
       })()}
+
+      {openTableId && tables.some((t) => t.id === openTableId) && (
+        <TableDetailModal
+          table={tables.find((t) => t.id === openTableId)!}
+          tables={tables}
+          assignments={assignments}
+          guests={guests}
+          events={events}
+          onChanged={reload}
+          onClose={() => setOpenTableId(null)}
+        />
+      )}
 
       <SuccessModal open={!!success} message={success} onClose={closeSuccess} />
     </div>

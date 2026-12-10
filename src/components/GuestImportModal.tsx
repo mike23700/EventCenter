@@ -23,8 +23,10 @@ interface ParsedRow {
   plus_ones: number;
   category: string | null;
   invited_events: string[];
-  /** Nom de la table (colonne « Table »), vide si aucune. */
+  /** Colonne « Table » telle qu'écrite (affichage), vide si aucune. */
   tableName: string;
+  /** Tables demandées : un nom pour toutes ses étapes, ou un nom par étape. */
+  tableSpecs: TableSpec[];
   warnings: string[];
   error: string | null;
   duplicate: boolean;
@@ -92,6 +94,122 @@ const cellText = (v: unknown): string => {
   return String(v).trim();
 };
 
+/**
+ * Table demandée dans la colonne « Table » :
+ *  - eventId = null : « Table 1 » → la table de ce nom dans chaque étape où l'invité est convié ;
+ *  - eventId = id   : « Dot: Table 1 » → la table de ce nom pour cette étape seulement.
+ */
+export interface TableSpec {
+  eventId: string | null;
+  name: string;
+}
+
+const cleanTableName = (v: string) => v.replace(/\s+/g, ' ').trim().slice(0, 60);
+
+/**
+ * Lit la cellule « Table » : « Table 1 », ou « Dot: Table 1, Mairie: Table 5 »
+ * (séparateurs , ; ou |). Une étape inconnue ou non conviée donne un avertissement.
+ */
+export function parseTableCell(raw: string, events: WeddingEvent[], invited: string[]): { specs: TableSpec[]; warnings: string[] } {
+  const text = raw.trim();
+  if (!text) return { specs: [], warnings: [] };
+  if (!text.includes(':')) return { specs: [{ eventId: null, name: cleanTableName(text) }], warnings: [] };
+  const specs: TableSpec[] = [];
+  const warnings: string[] = [];
+  for (const part of text.split(/[,;|]/).map((x) => x.trim()).filter(Boolean)) {
+    const i = part.indexOf(':');
+    const step = i >= 0 ? part.slice(0, i).trim() : '';
+    const name = cleanTableName(i >= 0 ? part.slice(i + 1) : part);
+    if (!name) {
+      warnings.push(`table manquante après « ${step} : »`);
+      continue;
+    }
+    if (!step) {
+      specs.push({ eventId: null, name });
+      continue;
+    }
+    const ev = events.find((e) => norm(e.name) === norm(step));
+    if (!ev) {
+      warnings.push(`étape « ${step} » inconnue (colonne Table)`);
+      continue;
+    }
+    if (!invited.includes(ev.id)) {
+      warnings.push(`non convié(e) à « ${ev.name} » : table « ${name} » ignorée`);
+      continue;
+    }
+    // Une table par étape : la première indiquée.
+    const first = specs.find((x) => x.eventId === ev.id);
+    if (first) warnings.push(`plusieurs tables pour « ${ev.name} » : seule « ${first.name} » est gardée`);
+    else specs.push({ eventId: ev.id, name });
+  }
+  return { specs, warnings };
+}
+
+/**
+ * Tables où asseoir un invité d'après ses demandes :
+ *  - « Dot: Table 1 » : la « Table 1 » de la Dot, sinon une « Table 1 » générale ; aucune → à créer dans la Dot ;
+ *  - « Table 1 » seul : la « Table 1 » générale si elle existe (valable pour toutes les étapes), sinon la
+ *    « Table 1 » de chaque étape où il est convié ; si « Table 1 » n'existe que dans des étapes où il n'est
+ *    pas convié → aucune (unreachable), jamais de doublon ; si elle n'existe nulle part → à créer (générale).
+ */
+export function resolveSeats(
+  invited: string[],
+  specs: TableSpec[],
+  tables: TablePlan[],
+): { seats: TablePlan[]; missing: TableSpec[]; unreachable: TableSpec[] } {
+  const seats = new Map<string, TablePlan>();
+  const missing: TableSpec[] = [];
+  const unreachable: TableSpec[] = [];
+  for (const spec of specs) {
+    const same = tables.filter((t) => norm(t.name) === norm(spec.name));
+    const general = same.find((t) => !t.event_id);
+    if (spec.eventId) {
+      const t = same.find((x) => x.event_id === spec.eventId) ?? general;
+      if (t) seats.set(t.id, t);
+      else missing.push(spec);
+      continue;
+    }
+    if (general) {
+      seats.set(general.id, general);
+      continue;
+    }
+    if (same.length === 0) {
+      missing.push(spec);
+      continue;
+    }
+    // Une seule table par étape (la première si deux tables portent le même nom).
+    const perEvent = new Map<string, TablePlan>();
+    for (const t of same) if (t.event_id && invited.includes(t.event_id) && !perEvent.has(t.event_id)) perEvent.set(t.event_id, t);
+    if (perEvent.size === 0) unreachable.push(spec);
+    for (const t of perEvent.values()) seats.set(t.id, t);
+  }
+  return { seats: [...seats.values()], missing, unreachable };
+}
+
+/**
+ * Tables à créer pour tout le fichier : d'abord les tables générales (nom seul),
+ * puis les tables d'étape qui manquent encore (une « Dot: Table 1 » réutilise une
+ * « Table 1 » générale créée par une autre ligne). Une par (étape, nom), première
+ * écriture rencontrée (« Table 1 » plutôt que « table 1 »).
+ */
+export function tablesToCreate(rows: { invited: string[]; specs: TableSpec[] }[], tables: TablePlan[]): TableSpec[] {
+  const pick = (plan: TablePlan[], onlyGeneral: boolean) => {
+    const out = new Map<string, TableSpec>();
+    for (const r of rows) {
+      for (const m of resolveSeats(r.invited, r.specs, plan).missing) {
+        if ((m.eventId === null) === onlyGeneral && !out.has(specKey(m))) out.set(specKey(m), m);
+      }
+    }
+    return [...out.values()];
+  };
+  const fake = (m: TableSpec, i: number) => ({ id: `new-${i}-${specKey(m)}`, name: m.name, event_id: m.eventId }) as TablePlan;
+  const generals = pick(tables, true);
+  const steps = pick([...tables, ...generals.map(fake)], false);
+  return [...generals, ...steps];
+}
+
+const specKey = (s: TableSpec) => `${s.eventId ?? ''}|${norm(s.name)}`;
+
 export function parseGuestRows(
   table: string[][],
   events: WeddingEvent[],
@@ -155,8 +273,10 @@ export function parseGuestRows(
     const k2 = key(name, phone);
     const duplicate = !error && seen.has(k2);
     if (!error) seen.add(k2);
-    const tableName = col(r, 'table').replace(/\s+/g, ' ').slice(0, 60);
-    rows.push({ line, name, phone, plus_ones: plus, category, invited_events: invited, tableName, warnings, error, duplicate });
+    const tableName = col(r, 'table').replace(/\s+/g, ' ').trim();
+    const cell = parseTableCell(tableName, events, invited);
+    warnings.push(...cell.warnings);
+    rows.push({ line, name, phone, plus_ones: plus, category, invited_events: invited, tableName, tableSpecs: cell.specs, warnings, error, duplicate });
   });
   return { rows, missingName: false };
 }
@@ -193,8 +313,12 @@ export default function GuestImportModal({
   const [progress, setProgress] = useState(0);
 
   const toImport = (rows ?? []).filter((r) => !r.error && !r.duplicate);
-  const tableKnown = (name: string) => tables.some((t) => norm(t.name) === norm(name));
-  const newTables = [...new Set(toImport.filter((r) => r.tableName && !tableKnown(r.tableName)).map((r) => norm(r.tableName)))].length;
+  // Simulation de l'import : tables qui seront créées, puis places de chaque ligne.
+  const plannedNew = tablesToCreate(toImport.map((r) => ({ invited: r.invited_events, specs: r.tableSpecs })), tables);
+  const newTables = plannedNew.length;
+  const simulated = [...tables, ...(createTables ? plannedNew.map((m, i) => ({ id: `new-${i}`, name: m.name, event_id: m.eventId }) as TablePlan) : [])];
+  const seatsOf = (r: ParsedRow) => resolveSeats(r.invited_events, r.tableSpecs, simulated);
+  const evLabel = (id: string | null) => (id ? events.find((e) => e.id === id)?.name ?? '?' : '');
   const skipped = (rows ?? []).length - toImport.length;
 
   async function read(file: File | undefined) {
@@ -243,22 +367,18 @@ export default function GuestImportModal({
    */
   async function seatImported(created: Guest[]): Promise<string> {
     // Les invités sont créés dans l'ordre des lignes : created[i] ↔ toImport[i].
-    const wanted = created.map((g, i) => ({ guest: g, name: toImport[i]?.tableName ?? '' })).filter((x) => x.name);
+    const wanted = created
+      .map((g, i) => ({ guest: g, specs: toImport[i]?.tableSpecs ?? [] }))
+      .filter((x) => x.specs.length > 0);
     if (wanted.length === 0) return '';
     const plan = [...tables];
-    // Tables absentes, une par nom (première écriture rencontrée : « Table 1 » plutôt que « table 1 »).
-    const missingByKey = new Map<string, string>();
-    for (const w of wanted) {
-      const k = norm(w.name);
-      if (!plan.some((t) => norm(t.name) === k) && !missingByKey.has(k)) missingByKey.set(k, w.name);
-    }
-    const missing = [...missingByKey.values()];
+    const toCreate = tablesToCreate(wanted.map((w) => ({ invited: w.guest.invited_events ?? [], specs: w.specs })), plan);
     let createdTables = 0;
-    if (missing.length && createTables) {
+    if (toCreate.length && createTables) {
       let pos = plan.reduce((m, t) => Math.max(m, t.position ?? 0), 0);
       const { data, error } = await db
         .from<TablePlan>('tables_plan')
-        .insert(missing.map((name) => ({ wedding_id: weddingId, name, event_id: null, capacity: null, position: ++pos })))
+        .insert(toCreate.map((m) => ({ wedding_id: weddingId, name: m.name, event_id: m.eventId, capacity: null, position: ++pos })))
         .select('*');
       if (error) throw new Error(`Tables : ${error.message}`);
       const list = (Array.isArray(data) ? data : data ? [data] : []) as TablePlan[];
@@ -267,15 +387,10 @@ export default function GuestImportModal({
     }
     const rowsToInsert: { table_id: string; guest_id: string }[] = [];
     let skipped = 0;
-    for (const { guest, name } of wanted) {
-      const eligible = plan.filter(
-        (t) => norm(t.name) === norm(name) && (!t.event_id || (guest.invited_events ?? []).includes(t.event_id)),
-      );
-      // Une seule table par étape (la première si deux tables portent le même nom).
-      const perEvent = new Map<string, TablePlan>();
-      for (const t of eligible) if (!perEvent.has(t.event_id ?? '')) perEvent.set(t.event_id ?? '', t);
-      if (perEvent.size === 0) skipped++;
-      for (const t of perEvent.values()) rowsToInsert.push({ table_id: t.id, guest_id: guest.id });
+    for (const { guest, specs } of wanted) {
+      const { seats } = resolveSeats(guest.invited_events ?? [], specs, plan);
+      if (seats.length === 0) skipped++;
+      for (const t of seats) rowsToInsert.push({ table_id: t.id, guest_id: guest.id });
     }
     for (let i = 0; i < rowsToInsert.length; i += 200) {
       const { error } = await db.from('table_assignments').insert(rowsToInsert.slice(i, i + 200));
@@ -328,7 +443,8 @@ export default function GuestImportModal({
       ['Nom', 'Prénom', 'Téléphone', 'Accompagnants', 'Catégorie', 'Étapes', 'Table'],
       ['Ngono', 'Marie', '677123456', '1', cat, ev.slice(0, 2).join(', '), tables[0]?.name ?? 'Table 1'],
       ['Kamga', 'Paul', '+237 690 11 22 33', '0', '', '', tables[0]?.name ?? 'Table 1'],
-      ['Dupont', 'Claire', '+33 6 12 34 56 78', '1', '', '', ''],
+      // Une table par étape : « Dot: Table 1, Mairie: Table 5 ».
+      ['Dupont', 'Claire', '+33 6 12 34 56 78', '1', '', ev.slice(0, 2).join(', '), ev.length >= 2 ? `${ev[0]}: Table 1, ${ev[1]}: Table 5` : ''],
     ];
     const csv = '﻿' + lines.map((l) => l.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -350,7 +466,7 @@ export default function GuestImportModal({
             <p className="font-medium text-ink">Importer une liste d'invités</p>
             <p className="text-xs text-ink-secondary">
               Fichier Excel (.xlsx) ou CSV. Première ligne : les titres des colonnes — <b>Nom</b> (obligatoire),
-              Prénom, Téléphone (Cameroun ou étranger : +33…, +32…), Accompagnants (ou Places), Catégorie, Étapes (séparées par des virgules ; vide = toutes), Table (nom de la table).
+              Prénom, Téléphone (Cameroun ou étranger : +33…, +32…), Accompagnants (ou Places), Catégorie, Étapes (séparées par des virgules ; vide = toutes), Table (nom de la table, ou une par étape : « Dot: Table 1, Mairie: Table 5 »).
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="text-ink-secondary hover:text-ink" title="Fermer">
@@ -394,8 +510,9 @@ export default function GuestImportModal({
                 <label className="flex items-start gap-2 rounded-xl bg-paper-warm px-3 py-2 text-xs text-ink">
                   <input type="checkbox" className="mt-0.5" checked={createTables} onChange={(e) => setCreateTables(e.target.checked)} />
                   <span>
-                    Créer les {newTables} table(s) absente(s) du plan de table (tables « générales », pour toutes les étapes ; nombre de
-                    places à régler ensuite dans l'onglet « Tables »). Sinon, ces invités sont importés sans table.
+                    Créer les {newTables} table(s) absente(s) du plan de table (« Dot: Table 1 » : créée dans la Dot ; nom seul :
+                    table générale, pour toutes les étapes ; nombre de places à régler ensuite dans l'onglet « Tables »).
+                    Sinon, ces invités sont importés sans ces tables.
                   </span>
                 </label>
               )}
@@ -427,11 +544,29 @@ export default function GuestImportModal({
                         <td className="px-3 py-1.5">{categories.find((c) => c.id === r.category)?.label ?? ''}</td>
                         <td className="px-3 py-1.5">{r.invited_events.length === events.length ? 'Toutes' : r.invited_events.map(evName).join(', ') || 'Aucune'}</td>
                         <td className="px-3 py-1.5">
-                          {r.tableName ? (
-                            tableKnown(r.tableName) ? r.tableName : createTables
-                              ? <span title="Table créée à l'import (table générale)">{r.tableName} <span className="text-emerald-700">(nouvelle)</span></span>
-                              : <span className="text-amber-700" title="Table introuvable : l'invité sera importé sans table">{r.tableName} ?</span>
-                          ) : ''}
+                          {(() => {
+                            const res = seatsOf(r);
+                            const label = (t: { name: string; event_id?: string | null; eventId?: string | null }) => {
+                              const ev = t.event_id ?? t.eventId ?? null;
+                              return `${ev ? `${evLabel(ev)} : ` : ''}${t.name}`;
+                            };
+                            return (
+                              <>
+                                {res.seats.map((t) => (
+                                  <span key={t.id} className="mr-1 inline-block whitespace-nowrap">
+                                    {label(t)}
+                                    {t.id.startsWith('new-') && <span className="text-emerald-700"> (nouvelle)</span>}
+                                  </span>
+                                ))}
+                                {res.missing.map((m, k) => (
+                                  <span key={`m${k}`} className="mr-1 inline-block whitespace-nowrap text-amber-700" title="Table absente, non créée : l'invité sera importé sans cette table">{label(m)} ?</span>
+                                ))}
+                                {res.unreachable.map((m, k) => (
+                                  <span key={`u${k}`} className="mr-1 inline-block whitespace-nowrap text-amber-700" title="Cette table appartient à une étape où l'invité n'est pas convié">{m.name} : pas convié(e) à son étape</span>
+                                ))}
+                              </>
+                            );
+                          })()}
                         </td>
                         <td className="px-3 py-1.5">
                           {r.error ? (

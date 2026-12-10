@@ -12,6 +12,7 @@ import GuestImportModal from '../../../components/GuestImportModal';
 import { AdminPageSkeleton } from '../../../components/Skeleton';
 import { cleanPhoneInput, formatPhone, normalizePhone, PHONE_HINT, phoneError } from '../../../lib/phone';
 import GuestBulkTableModal from '../../../components/GuestBulkTableModal';
+import TableDetailModal from '../../../components/TableDetailModal';
 
 /** Copier le lien personnel / l'envoyer par WhatsApp. */
 function GuestInviteActions({ wedding, guest }: { wedding: Wedding; guest: Guest }) {
@@ -200,6 +201,8 @@ export default function GuestsEditor() {
   // Actions groupées sur la sélection.
   const [bulkTableOpen, setBulkTableOpen] = useState(false);
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  // Table ouverte en détail (clic sur le badge de table d'un invité).
+  const [openTableId, setOpenTableId] = useState<string | null>(null);
   const [waSent, setWaSent] = useState<Record<string, string>>(() => readSent(wedding.id));
   const [success, setSuccess] = useState('');
   const closeSuccess = useCallback(() => setSuccess(''), []);
@@ -906,7 +909,15 @@ export default function GuestsEditor() {
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           {(tablesByGuest.get(g.id) ?? []).map((t) => (
-                            <span key={t.id} className="badge badge-slate" title={t.event_id ? eventName(t.event_id) : 'Table générale'}>{t.name}</span>
+                            <button
+                              key={t.id}
+                              type="button"
+                              onClick={() => setOpenTableId(t.id)}
+                              className="badge badge-slate hover:opacity-75"
+                              title={`${t.event_id ? eventName(t.event_id) : 'Table générale'} — voir la liste de cette table`}
+                            >
+                              {t.name}
+                            </button>
                           ))}
                         </div>
                       )}
@@ -1012,6 +1023,23 @@ export default function GuestsEditor() {
             setSelected(new Set());
             setSuccess(message);
           }}
+        />
+      )}
+
+      {openTableId && tables.some((t) => t.id === openTableId) && (
+        <TableDetailModal
+          table={tables.find((t) => t.id === openTableId)!}
+          tables={tables}
+          assignments={assignments}
+          guests={guests}
+          events={events}
+          onChanged={reloadTables}
+          onGuestsDeleted={(ids) => {
+            const gone = new Set(ids);
+            setGuests((prev) => prev.filter((g) => !gone.has(g.id)));
+            setSelected((prev) => new Set([...prev].filter((id) => !gone.has(id))));
+          }}
+          onClose={() => setOpenTableId(null)}
         />
       )}
 
