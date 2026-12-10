@@ -1,7 +1,7 @@
-# Mise à jour du 11 décembre 2026 — events.etan237.com
+# Mise à jour du 10 décembre 2026 (2ᵉ mise à jour du jour) — events.etan237.com
 
 Version : commit `84b95ae` (branche `main`, poussée sur GitHub).
-À appliquer **sur la version du 10 décembre déjà en ligne**. **Aucune migration de base**, aucune nouvelle
+À appliquer **sur la 1ʳᵉ mise à jour du 10 décembre déjà en ligne** (dossier `2026-12-10/`). **Aucune migration de base**, aucune nouvelle
 dépendance serveur, l'API ne change pas (seul le site change). Paquet léger (≈ 2 Mo) : les musiques déjà sur
 le serveur sont conservées par le script.
 
