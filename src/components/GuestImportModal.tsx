@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { AlertTriangle, Check, Download, FileSpreadsheet, Loader2, UploadCloud, X } from 'lucide-react';
 import { readSheet } from 'read-excel-file/browser';
 import { db } from '../lib/db';
-import type { Guest, WeddingEvent } from '../types/database';
+import type { Guest, WeddingEvent, TablePlan } from '../types/database';
 import { DEFAULT_COUNTRY_CODES, formatPhone, normalizePhone, phoneKey } from '../lib/phone';
 
 /**
@@ -23,6 +23,8 @@ interface ParsedRow {
   plus_ones: number;
   category: string | null;
   invited_events: string[];
+  /** Nom de la table (colonne « Table »), vide si aucune. */
+  tableName: string;
   warnings: string[];
   error: string | null;
   duplicate: boolean;
@@ -48,6 +50,7 @@ const COLS = {
   places: ['places', 'nombre de places', 'personnes'],
   category: ['categorie', 'groupe', 'category'],
   events: ['etapes', 'etape', 'evenements', 'invite a', 'convie a', 'events'],
+  table: ['table', 'tables', 'nom de table', 'nom de la table', 'n de table', 'n table', 'numero de table', 'table n'],
 };
 
 /** Numéro d'une cellule : Cameroun ou étranger (règles dans lib/phone.ts). */
@@ -58,7 +61,7 @@ export function importPhone(raw: string, defaultCountry: string): { phone: strin
 }
 
 /** Lecture d'un CSV simple (séparateur « ; » ou « , », guillemets gérés). */
-function parseCsv(text: string): string[][] {
+export function parseCsv(text: string): string[][] {
   const clean = text.replace(/^﻿/, '');
   const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
   const sep = (firstLine.match(/;/g)?.length ?? 0) >= (firstLine.match(/,/g)?.length ?? 0) ? ';' : ',';
@@ -152,7 +155,8 @@ export function parseGuestRows(
     const k2 = key(name, phone);
     const duplicate = !error && seen.has(k2);
     if (!error) seen.add(k2);
-    rows.push({ line, name, phone, plus_ones: plus, category, invited_events: invited, warnings, error, duplicate });
+    const tableName = col(r, 'table').replace(/\s+/g, ' ').slice(0, 60);
+    rows.push({ line, name, phone, plus_ones: plus, category, invited_events: invited, tableName, warnings, error, duplicate });
   });
   return { rows, missingName: false };
 }
@@ -162,6 +166,7 @@ export default function GuestImportModal({
   events,
   categories,
   existing,
+  tables,
   onImported,
   onClose,
 }: {
@@ -169,9 +174,14 @@ export default function GuestImportModal({
   events: WeddingEvent[];
   categories: Category[];
   existing: Guest[];
-  onImported: (created: Guest[]) => void;
+  /** Tables déjà créées (colonne « Table » du fichier). */
+  tables: TablePlan[];
+  /** created : invités créés ; summary : phrase de bilan (tables comprises). */
+  onImported: (created: Guest[], summary: string) => void;
   onClose: () => void;
 }) {
+  // Tables absentes du plan : créées (table « Générale », sans étape) si coché.
+  const [createTables, setCreateTables] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState('');
   const [rows, setRows] = useState<ParsedRow[] | null>(null);
@@ -183,6 +193,8 @@ export default function GuestImportModal({
   const [progress, setProgress] = useState(0);
 
   const toImport = (rows ?? []).filter((r) => !r.error && !r.duplicate);
+  const tableKnown = (name: string) => tables.some((t) => norm(t.name) === norm(name));
+  const newTables = [...new Set(toImport.filter((r) => r.tableName && !tableKnown(r.tableName)).map((r) => norm(r.tableName)))].length;
   const skipped = (rows ?? []).length - toImport.length;
 
   async function read(file: File | undefined) {
@@ -223,6 +235,59 @@ export default function GuestImportModal({
     }
   }
 
+  /**
+   * Colonne « Table » : assied chaque invité créé à la table de ce nom, pour
+   * chaque étape à laquelle il est convié (une table par étape), ou à la table
+   * « Générale » de ce nom. Les tables absentes sont créées si l'option est cochée.
+   * Renvoie la fin de la phrase de bilan.
+   */
+  async function seatImported(created: Guest[]): Promise<string> {
+    // Les invités sont créés dans l'ordre des lignes : created[i] ↔ toImport[i].
+    const wanted = created.map((g, i) => ({ guest: g, name: toImport[i]?.tableName ?? '' })).filter((x) => x.name);
+    if (wanted.length === 0) return '';
+    const plan = [...tables];
+    // Tables absentes, une par nom (première écriture rencontrée : « Table 1 » plutôt que « table 1 »).
+    const missingByKey = new Map<string, string>();
+    for (const w of wanted) {
+      const k = norm(w.name);
+      if (!plan.some((t) => norm(t.name) === k) && !missingByKey.has(k)) missingByKey.set(k, w.name);
+    }
+    const missing = [...missingByKey.values()];
+    let createdTables = 0;
+    if (missing.length && createTables) {
+      let pos = plan.reduce((m, t) => Math.max(m, t.position ?? 0), 0);
+      const { data, error } = await db
+        .from<TablePlan>('tables_plan')
+        .insert(missing.map((name) => ({ wedding_id: weddingId, name, event_id: null, capacity: null, position: ++pos })))
+        .select('*');
+      if (error) throw new Error(`Tables : ${error.message}`);
+      const list = (Array.isArray(data) ? data : data ? [data] : []) as TablePlan[];
+      plan.push(...list);
+      createdTables = list.length;
+    }
+    const rowsToInsert: { table_id: string; guest_id: string }[] = [];
+    let skipped = 0;
+    for (const { guest, name } of wanted) {
+      const eligible = plan.filter(
+        (t) => norm(t.name) === norm(name) && (!t.event_id || (guest.invited_events ?? []).includes(t.event_id)),
+      );
+      // Une seule table par étape (la première si deux tables portent le même nom).
+      const perEvent = new Map<string, TablePlan>();
+      for (const t of eligible) if (!perEvent.has(t.event_id ?? '')) perEvent.set(t.event_id ?? '', t);
+      if (perEvent.size === 0) skipped++;
+      for (const t of perEvent.values()) rowsToInsert.push({ table_id: t.id, guest_id: guest.id });
+    }
+    for (let i = 0; i < rowsToInsert.length; i += 200) {
+      const { error } = await db.from('table_assignments').insert(rowsToInsert.slice(i, i + 200));
+      if (error) throw new Error(`Placement à table : ${error.message}`);
+    }
+    const seatedGuests = new Set(rowsToInsert.map((r) => r.guest_id)).size;
+    const parts = [`, ${seatedGuests} placé(s) à table`];
+    if (createdTables) parts.push(`${createdTables} table(s) créée(s)`);
+    if (skipped) parts.push(`${skipped} sans table (table introuvable ou non conviés à son étape)`);
+    return parts.join(' ; ');
+  }
+
   async function run() {
     if (toImport.length === 0) return;
     setBusy(true);
@@ -246,10 +311,11 @@ export default function GuestImportModal({
         created.push(...(list as Guest[]));
         setProgress(Math.min(toImport.length, i + chunk.length));
       }
-      onImported(created);
+      const seated = await seatImported(created);
+      onImported(created, `${created.length} invité(s) importé(s)${seated}`);
     } catch (e) {
       setError(`${e instanceof Error ? e.message : 'Import impossible'}${created.length ? ` (${created.length} invité(s) déjà importé(s))` : ''}`);
-      if (created.length) onImported(created);
+      if (created.length) onImported(created, `${created.length} invité(s) importé(s), import interrompu`);
     } finally {
       setBusy(false);
     }
@@ -259,10 +325,10 @@ export default function GuestImportModal({
     const ev = events.filter((e) => !e.parent_id).map((e) => e.name);
     const cat = categories[0]?.label ?? '';
     const lines = [
-      ['Nom', 'Prénom', 'Téléphone', 'Accompagnants', 'Catégorie', 'Étapes'],
-      ['Ngono', 'Marie', '677123456', '1', cat, ev.slice(0, 2).join(', ')],
-      ['Kamga', 'Paul', '+237 690 11 22 33', '0', '', ''],
-      ['Dupont', 'Claire', '+33 6 12 34 56 78', '1', '', ''],
+      ['Nom', 'Prénom', 'Téléphone', 'Accompagnants', 'Catégorie', 'Étapes', 'Table'],
+      ['Ngono', 'Marie', '677123456', '1', cat, ev.slice(0, 2).join(', '), tables[0]?.name ?? 'Table 1'],
+      ['Kamga', 'Paul', '+237 690 11 22 33', '0', '', '', tables[0]?.name ?? 'Table 1'],
+      ['Dupont', 'Claire', '+33 6 12 34 56 78', '1', '', '', ''],
     ];
     const csv = '﻿' + lines.map((l) => l.map((c) => `"${c.replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -284,7 +350,7 @@ export default function GuestImportModal({
             <p className="font-medium text-ink">Importer une liste d'invités</p>
             <p className="text-xs text-ink-secondary">
               Fichier Excel (.xlsx) ou CSV. Première ligne : les titres des colonnes — <b>Nom</b> (obligatoire),
-              Prénom, Téléphone (Cameroun ou étranger : +33…, +32…), Accompagnants (ou Places), Catégorie, Étapes (séparées par des virgules ; vide = toutes).
+              Prénom, Téléphone (Cameroun ou étranger : +33…, +32…), Accompagnants (ou Places), Catégorie, Étapes (séparées par des virgules ; vide = toutes), Table (nom de la table).
             </p>
           </div>
           <button type="button" onClick={onClose} disabled={busy} className="text-ink-secondary hover:text-ink" title="Fermer">
@@ -324,6 +390,15 @@ export default function GuestImportModal({
 
           {rows && (
             <>
+              {newTables > 0 && (
+                <label className="flex items-start gap-2 rounded-xl bg-paper-warm px-3 py-2 text-xs text-ink">
+                  <input type="checkbox" className="mt-0.5" checked={createTables} onChange={(e) => setCreateTables(e.target.checked)} />
+                  <span>
+                    Créer les {newTables} table(s) absente(s) du plan de table (tables « générales », pour toutes les étapes ; nombre de
+                    places à régler ensuite dans l'onglet « Tables »). Sinon, ces invités sont importés sans table.
+                  </span>
+                </label>
+              )}
               <p className="text-sm text-ink">
                 <b>{toImport.length}</b> invité(s) à importer
                 {skipped > 0 && <span className="text-ink-secondary"> · {skipped} ligne(s) ignorée(s) (erreur ou déjà dans la liste)</span>}
@@ -338,6 +413,7 @@ export default function GuestImportModal({
                       <th className="px-3 py-2">Acc.</th>
                       <th className="px-3 py-2">Catégorie</th>
                       <th className="px-3 py-2">Étapes</th>
+                      <th className="px-3 py-2">Table</th>
                       <th className="px-3 py-2">État</th>
                     </tr>
                   </thead>
@@ -350,6 +426,13 @@ export default function GuestImportModal({
                         <td className="px-3 py-1.5">{r.plus_ones || ''}</td>
                         <td className="px-3 py-1.5">{categories.find((c) => c.id === r.category)?.label ?? ''}</td>
                         <td className="px-3 py-1.5">{r.invited_events.length === events.length ? 'Toutes' : r.invited_events.map(evName).join(', ') || 'Aucune'}</td>
+                        <td className="px-3 py-1.5">
+                          {r.tableName ? (
+                            tableKnown(r.tableName) ? r.tableName : createTables
+                              ? <span title="Table créée à l'import (table générale)">{r.tableName} <span className="text-emerald-700">(nouvelle)</span></span>
+                              : <span className="text-amber-700" title="Table introuvable : l'invité sera importé sans table">{r.tableName} ?</span>
+                          ) : ''}
+                        </td>
                         <td className="px-3 py-1.5">
                           {r.error ? (
                             <span className="text-red-700">Ignorée : {r.error}</span>

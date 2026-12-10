@@ -2,15 +2,16 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import SuccessModal from '../../../components/SuccessModal';
 import BulkWhatsAppSender, { readSent } from './BulkWhatsAppSender';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Check, X, Users, Filter, ClipboardList, QrCode, Link2, MessageCircle, Download, FileSpreadsheet } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, X, Users, Filter, ClipboardList, QrCode, Link2, MessageCircle, Download, FileSpreadsheet, Armchair, ArrowDownAZ, ArrowDownUp, ArrowUpAZ, Search } from 'lucide-react';
 import { db } from '../../../lib/db';
-import type { Wedding, WeddingEvent, Guest, Section, GuestResponse, Json } from '../../../types/database';
+import type { Wedding, WeddingEvent, Guest, Section, GuestResponse, Json, TablePlan, TableAssignment } from '../../../types/database';
 import { formatDateTime } from '../../../lib/format';
 import { generateGuestQrDataUrl } from '../../../lib/guestQr';
 import { buildInviteMessage, coupleLabel, guestRef, invitationTheme, personalInviteUrl, whatsappLink } from '../../../lib/invitation';
 import GuestImportModal from '../../../components/GuestImportModal';
 import { AdminPageSkeleton } from '../../../components/Skeleton';
 import { cleanPhoneInput, formatPhone, normalizePhone, PHONE_HINT, phoneError } from '../../../lib/phone';
+import GuestBulkTableModal from '../../../components/GuestBulkTableModal';
 
 /** Copier le lien personnel / l'envoyer par WhatsApp. */
 function GuestInviteActions({ wedding, guest }: { wedding: Wedding; guest: Guest }) {
@@ -160,6 +161,11 @@ function answerContains(answer: Json | undefined, needle: string): boolean {
   return text.toLowerCase().includes(needle.toLowerCase());
 }
 
+/** Texte comparable : sans accents ni majuscules (« Émilie » → « emilie »). */
+function foldText(v: string): string {
+  return v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
 /** Gestion des invités : ajout manuel, téléphone, étapes conviées. */
 export default function GuestsEditor() {
   const { wedding } = useOutletContext<{ wedding: Wedding }>();
@@ -185,6 +191,15 @@ export default function GuestsEditor() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  // Plan de table (colonne « Table », attribution groupée, import Excel).
+  const [tables, setTables] = useState<TablePlan[]>([]);
+  const [assignments, setAssignments] = useState<TableAssignment[]>([]);
+  // Recherche et tri de la liste.
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'' | 'asc' | 'desc'>('');
+  // Actions groupées sur la sélection.
+  const [bulkTableOpen, setBulkTableOpen] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [waSent, setWaSent] = useState<Record<string, string>>(() => readSent(wedding.id));
   const [success, setSuccess] = useState('');
   const closeSuccess = useCallback(() => setSuccess(''), []);
@@ -201,17 +216,23 @@ export default function GuestsEditor() {
       if (!active) return;
       setGuests(g ?? []);
       setEvents(evs ?? []);
+      reloadTables();
       setQuestions(parseQuestionsFromSections((secs ?? []).filter((x: Section) => x.type === 'mixed')));
       setCategories(parseCategories(secs ?? []));
       setLoading(false);
 
       const guestIds = (g ?? []).map((row) => row.id);
       if (guestIds.length > 0) {
-        const { data: resp } = await db.from('guest_responses').select('*').in('guest_id', guestIds);
+        // Par paquets de 100 : une liste de centaines d'identifiants dans l'adresse dépasserait la limite du serveur.
+        const resp: GuestResponse[] = [];
+        for (let i = 0; i < guestIds.length; i += 100) {
+          const { data } = await db.from('guest_responses').select('*').in('guest_id', guestIds.slice(i, i + 100));
+          resp.push(...((data ?? []) as GuestResponse[]));
+        }
         if (!active) return;
-        setResponses(resp ?? []);
+        setResponses(resp);
         const counts: Record<string, number> = {};
-        for (const r of resp ?? []) counts[r.guest_id] = (counts[r.guest_id] ?? 0) + 1;
+        for (const r of resp) counts[r.guest_id] = (counts[r.guest_id] ?? 0) + 1;
         setResponseCounts(counts);
       }
     })();
@@ -296,6 +317,18 @@ export default function GuestsEditor() {
     return counts;
   }, [events, guests]);
 
+  // Tables de chaque invité (une par étape au plus).
+  const tablesByGuest = useMemo(() => {
+    const byId = new Map(tables.map((t) => [t.id, t]));
+    const m = new Map<string, TablePlan[]>();
+    for (const a of assignments) {
+      const t = byId.get(a.table_id);
+      if (!t) continue;
+      m.set(a.guest_id, [...(m.get(a.guest_id) ?? []), t]);
+    }
+    return m;
+  }, [tables, assignments]);
+
   const filteredGuests = useMemo(() => {
     let list = eventFilter ? guests.filter((g) => (g.invited_events ?? []).includes(eventFilter)) : guests;
     if (categoryFilter) list = list.filter((g) => (categoryFilter === '__none' ? !g.category : g.category === categoryFilter));
@@ -306,8 +339,21 @@ export default function GuestsEditor() {
         return selectedQuestion.type === 'open' ? answerContains(answer, answerFilter) : answerMatches(answer, answerFilter);
       });
     }
+    // Recherche : nom (sans tenir compte des accents ni des majuscules), téléphone ou nom de table.
+    const q = foldText(search.trim());
+    if (q) {
+      const qDigits = search.replace(/\D/g, '');
+      list = list.filter((g) =>
+        foldText(g.name).includes(q) ||
+        (qDigits.length >= 3 && (g.phone ?? '').replace(/\D/g, '').includes(qDigits)) ||
+        (tablesByGuest.get(g.id) ?? []).some((t) => foldText(t.name).includes(q)),
+      );
+    }
+    if (sort) {
+      list = [...list].sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }) * (sort === 'asc' ? 1 : -1));
+    }
     return list;
-  }, [guests, eventFilter, categoryFilter, selectedQuestion, answerFilter, answersByGuestAndQuestion]);
+  }, [guests, eventFilter, categoryFilter, selectedQuestion, answerFilter, answersByGuestAndQuestion, search, sort, tablesByGuest]);
 
   // Places (1 + accompagnants) par catégorie, pour l'affichage des quotas.
   const placesByCategory = useMemo(() => {
@@ -417,6 +463,44 @@ export default function GuestsEditor() {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
+  /** Tables de l'événement et invités placés (colonne « Table », attribution groupée). */
+  async function reloadTables() {
+    const { data: t } = await db.from<TablePlan>('tables_plan').select('*').eq('wedding_id', wedding.id).order('position');
+    const list = (t ?? []) as TablePlan[];
+    setTables(list);
+    const all: TableAssignment[] = [];
+    for (let i = 0; i < list.length; i += 100) {
+      const { data } = await db.from<TableAssignment>('table_assignments').select('*').in('table_id', list.slice(i, i + 100).map((x) => x.id));
+      all.push(...((data ?? []) as TableAssignment[]));
+    }
+    setAssignments(all);
+  }
+
+  /** Suppression groupée des invités sélectionnés (par paquets de 100). */
+  async function removeSelected() {
+    const ids = [...selected];
+    setDeleting(true);
+    let done = 0;
+    try {
+      for (let i = 0; i < ids.length; i += 100) {
+        const chunk = ids.slice(i, i + 100);
+        const { error } = await db.from('guests').delete().in('id', chunk);
+        if (error) throw new Error(error.message);
+        done += chunk.length;
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Suppression impossible');
+    } finally {
+      const gone = new Set(ids.slice(0, done));
+      setGuests((prev) => prev.filter((g) => !gone.has(g.id)));
+      setAssignments((prev) => prev.filter((a) => !gone.has(a.guest_id)));
+      setSelected(new Set());
+      setDeleting(false);
+      setBulkDeleteOpen(false);
+      if (done) setSuccess(`${done} invité(s) supprimé(s)`);
+    }
+  }
+
   async function remove(id: string) {
     setDeleting(true);
     const { error } = await db.from('guests').delete().eq('id', id);
@@ -485,11 +569,13 @@ export default function GuestsEditor() {
           events={events}
           categories={categories}
           existing={guests}
+          tables={tables}
           onClose={() => setImportOpen(false)}
-          onImported={(created) => {
+          onImported={(created, summary) => {
             setGuests((prev) => [...prev, ...created]);
             setImportOpen(false);
-            setSuccess(`${created.length} invité(s) importé(s)`);
+            reloadTables();
+            setSuccess(summary);
           }}
         />
       )}
@@ -682,10 +768,47 @@ export default function GuestsEditor() {
         </div>
       )}
 
+      {guests.length > 0 && !draft && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[14rem] flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-secondary" />
+            <input
+              type="search"
+              className="input !pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Rechercher un invité (nom, téléphone, table)…"
+              aria-label="Rechercher un invité"
+            />
+          </div>
+          <div className="flex rounded-lg border border-borderlight bg-white p-0.5 text-xs">
+            {([['', 'Ordre d’ajout'], ['asc', 'A → Z'], ['desc', 'Z → A']] as const).map(([id, label]) => (
+              <button
+                key={id || 'none'}
+                type="button"
+                onClick={() => setSort(id)}
+                className={`rounded-md px-3 py-1.5 font-medium transition ${sort === id ? 'bg-gold text-white' : 'text-ink-secondary hover:text-ink'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {(search || filteredGuests.length !== guests.length) && (
+            <span className="text-xs text-ink-secondary">{filteredGuests.length} / {guests.length} invité(s)</span>
+          )}
+        </div>
+      )}
+
+      {guests.length > 0 && filteredGuests.length === 0 && !draft && (
+        <p className="rounded-xl border border-dashed border-borderlight bg-white px-4 py-6 text-center text-sm text-ink-secondary">
+          Aucun invité ne correspond à la recherche ou aux filtres.
+        </p>
+      )}
+
       {filteredGuests.length > 0 && !draft && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-borderlight bg-white px-3 py-2 text-sm">
           <span className="text-ink-secondary">
-            {selected.size > 0 ? `${selected.size} invité${selected.size > 1 ? 's' : ''} sélectionné${selected.size > 1 ? 's' : ''}` : 'Cochez des invités pour leur envoyer leur invitation sur WhatsApp, un par un.'}
+            {selected.size > 0 ? `${selected.size} invité${selected.size > 1 ? 's' : ''} sélectionné${selected.size > 1 ? 's' : ''}` : 'Cochez des invités pour les placer à une table, les supprimer ou leur envoyer leur invitation sur WhatsApp.'}
           </span>
           <div className="ml-auto flex flex-wrap gap-2">
             <button
@@ -699,6 +822,12 @@ export default function GuestsEditor() {
             {selected.size > 0 && (
               <>
                 <button type="button" className="btn-outline !py-1.5 text-xs" onClick={() => setSelected(new Set())}>Désélectionner</button>
+                <button type="button" className="btn-outline !py-1.5 text-xs" onClick={() => setBulkTableOpen(true)}>
+                  <Armchair className="h-4 w-4" /> Attribuer à une table
+                </button>
+                <button type="button" className="btn-outline !py-1.5 text-xs hover:!border-red-300 hover:!text-red-600" onClick={() => setBulkDeleteOpen(true)}>
+                  <Trash2 className="h-4 w-4" /> Supprimer ({selected.size})
+                </button>
                 <button type="button" className="btn !py-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700" onClick={() => setBulkOpen(true)}>
                   <MessageCircle className="h-4 w-4" /> Envoyer sur WhatsApp ({selected.size})
                 </button>
@@ -710,7 +839,7 @@ export default function GuestsEditor() {
 
       {filteredGuests.length > 0 && !draft && (
         <div className="overflow-x-auto rounded-2xl border border-borderlight bg-white shadow-sm">
-          <table className="w-full min-w-[720px] text-left text-sm">
+          <table className="w-full min-w-[820px] text-left text-sm">
             <thead className="border-b border-borderlight bg-paper-cream text-xs uppercase tracking-wide text-ink-secondary">
               <tr>
                 <th className="w-10 py-3 pl-4">
@@ -721,9 +850,19 @@ export default function GuestsEditor() {
                     onChange={(e) => setSelected(e.target.checked ? new Set(filteredGuests.map((g) => g.id)) : new Set())}
                   />
                 </th>
-                <th className="px-4 py-3">Nom</th>
+                <th className="px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setSort(sort === 'asc' ? 'desc' : sort === 'desc' ? '' : 'asc')}
+                    className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink"
+                    title="Trier par nom (A → Z, Z → A, ordre d'ajout)"
+                  >
+                    Nom {sort === 'asc' ? <ArrowDownAZ className="h-3.5 w-3.5" /> : sort === 'desc' ? <ArrowUpAZ className="h-3.5 w-3.5" /> : <ArrowDownUp className="h-3.5 w-3.5 opacity-50" />}
+                  </button>
+                </th>
                 <th className="px-4 py-3">Téléphone</th>
                 <th className="px-4 py-3">Convié à</th>
+                <th className="px-4 py-3">Table</th>
                 <th className="px-4 py-3 text-center" title="Réponses aux questions personnalisées ajoutées dans une partie mixte du site (allergies, chanson, etc.)">
                   Réponses
                 </th>
@@ -761,6 +900,17 @@ export default function GuestsEditor() {
                         </div>
                       )}
                     </td>
+                    <td className="px-4 py-3 text-ink-secondary">
+                      {(tablesByGuest.get(g.id) ?? []).length === 0 ? (
+                        <span className="text-xs text-ink-secondary/70">—</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {(tablesByGuest.get(g.id) ?? []).map((t) => (
+                            <span key={t.id} className="badge badge-slate" title={t.event_id ? eventName(t.event_id) : 'Table générale'}>{t.name}</span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-center text-ink-secondary">
                       {responseCounts[g.id] ? (
                         <button
@@ -790,7 +940,7 @@ export default function GuestsEditor() {
                   </tr>
                   {viewingResponsesFor === g.id && (
                     <tr className="border-b border-borderlight/60 bg-paper-cream/60 last:border-0">
-                      <td colSpan={7} className="px-4 py-3">
+                      <td colSpan={8} className="px-4 py-3">
                         <div className="space-y-2">
                           {guestAnswers(g.id).map(({ question, answer }) => (
                             <div key={question.key} className="text-sm">
@@ -843,6 +993,44 @@ export default function GuestsEditor() {
               <button onClick={() => remove(confirmingDelete.id)} disabled={deleting} className="btn bg-red-600 text-white hover:bg-red-700">
                 <Trash2 className="h-4 w-4" />
                 {deleting ? 'Suppression…' : 'Supprimer'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bulkTableOpen && (
+        <GuestBulkTableModal
+          guests={guests.filter((g) => selected.has(g.id))}
+          tables={tables}
+          assignments={assignments}
+          events={events}
+          onClose={() => setBulkTableOpen(false)}
+          onDone={async (message) => {
+            setBulkTableOpen(false);
+            await reloadTables();
+            setSelected(new Set());
+            setSuccess(message);
+          }}
+        />
+      )}
+
+      {bulkDeleteOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !deleting && setBulkDeleteOpen(false)}>
+          <div role="dialog" aria-modal="true" className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-display text-lg font-bold text-ink">Supprimer {selected.size} invité(s) ?</h3>
+            <p className="mt-2 text-sm text-ink-secondary">
+              Ils seront définitivement supprimés, avec leur place à table, leurs réponses et leur pointage. Leurs liens
+              personnels et leurs QR ne fonctionneront plus. Cette action est irréversible.
+            </p>
+            <p className="mt-2 max-h-24 overflow-y-auto text-xs text-ink-secondary">
+              {guests.filter((g) => selected.has(g.id)).map((g) => g.name).join(', ')}
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <button onClick={() => setBulkDeleteOpen(false)} disabled={deleting} className="btn-outline">Annuler</button>
+              <button onClick={removeSelected} disabled={deleting} className="btn bg-red-600 text-white hover:bg-red-700">
+                <Trash2 className="h-4 w-4" />
+                {deleting ? 'Suppression…' : `Supprimer ${selected.size} invité(s)`}
               </button>
             </div>
           </div>
