@@ -31,6 +31,12 @@ function toStr(v: unknown): string {
   return typeof v === 'string' ? v : String(v);
 }
 
+/** Réponses de l'hébergeur quand l'application ne répond pas (redémarrage, surcharge). */
+const BUSY_STATUSES = [502, 503, 504];
+/** Pauses avant les nouveaux essais (en ms). */
+const RETRY_DELAYS = [1200, 3000];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /** `T` = type d'une ligne ; `Row` = forme du résultat (`T[]` par défaut, `T`/`T | null` après `.single()`/`.maybeSingle()`). */
 class QueryBuilder<T = any, Row = T[]> implements PromiseLike<DbResult<Row>> {
   private readonly table: string;
@@ -158,29 +164,47 @@ class QueryBuilder<T = any, Row = T[]> implements PromiseLike<DbResult<Row>> {
     const qs = this.buildQuery();
     const url = `/api/db/${this.table}${qs ? `?${qs}` : ''}`;
 
-    let res: Response;
-    try {
-      if (this.method === 'select') {
-        res = await fetch(url, { credentials: 'same-origin' });
-      } else if (this.method === 'insert') {
-        res = await fetch(url, {
-          method: 'POST',
-          headers: JSON_HEADERS,
-          credentials: 'same-origin',
-          body: JSON.stringify(this.body),
-        });
-      } else if (this.method === 'update') {
-        res = await fetch(url, {
-          method: 'PATCH',
-          headers: JSON_HEADERS,
-          credentials: 'same-origin',
-          body: JSON.stringify(this.body),
-        });
-      } else {
-        res = await fetch(url, { method: 'DELETE', credentials: 'same-origin' });
+    // Hébergeur « indisponible » (502/503/504 : l'application n'a pas reçu la demande,
+    // ex. redémarrage) → nouvel essai pour toute action. Connexion coupée sans réponse
+    // → nouvel essai seulement pour lire, modifier ou supprimer (sans risque si rejoué) ;
+    // jamais pour une création (risque de doublon si la première avait abouti).
+    const send = (): Promise<Response> => {
+      if (this.method === 'select') return fetch(url, { credentials: 'same-origin' });
+      if (this.method === 'insert') {
+        return fetch(url, { method: 'POST', headers: JSON_HEADERS, credentials: 'same-origin', body: JSON.stringify(this.body) });
       }
-    } catch (e) {
-      return { data: null, error: { message: e instanceof Error ? e.message : 'Erreur réseau.' } };
+      if (this.method === 'update') {
+        return fetch(url, { method: 'PATCH', headers: JSON_HEADERS, credentials: 'same-origin', body: JSON.stringify(this.body) });
+      }
+      return fetch(url, { method: 'DELETE', credentials: 'same-origin' });
+    };
+    const retrySafe = this.method !== 'insert';
+    let res: Response | null = null;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        res = await send();
+      } catch {
+        if (retrySafe && attempt < RETRY_DELAYS.length) {
+          await wait(RETRY_DELAYS[attempt]);
+          continue;
+        }
+        return {
+          data: null,
+          error: {
+            message: retrySafe
+              ? 'Connexion au serveur impossible. Vérifiez votre connexion Internet puis réessayez.'
+              : 'Connexion interrompue avant la réponse du serveur. Rechargez la page pour vérifier si l’ajout a été fait, puis réessayez si besoin.',
+          },
+        };
+      }
+      if (BUSY_STATUSES.includes(res.status) && attempt < RETRY_DELAYS.length) {
+        await wait(RETRY_DELAYS[attempt]);
+        continue;
+      }
+      break;
+    }
+    if (BUSY_STATUSES.includes(res.status)) {
+      return { data: null, error: { message: 'Le serveur est momentanément indisponible (redémarrage ou surcharge). Réessayez dans quelques secondes.' } };
     }
 
     const json = await res
