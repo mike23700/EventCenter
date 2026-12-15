@@ -80,6 +80,31 @@ export function defaultLinkMessage(eventType?: string | null): string {
   return `${greeting(eventType)}\n\nVous êtes ${verb} ${k.inviteTo} {couple} : {etapes}.\nVotre invitation et la confirmation de présence :\n{lien}\n\n${k.closing}`;
 }
 
+/**
+ * Message qui accompagne le pass (QR d'entrée) envoyé sur WhatsApp.
+ * Variables : {nom} {couple} {places} {table} {ref} {lien} {date}.
+ */
+export function defaultPassMessage(eventType?: string | null): string {
+  const k = eventKind(eventType);
+  const hello = k.family === 'deuil' ? 'Bonjour {nom}' : 'Bonjour {nom} 🌸';
+  return `${hello}\n\nVoici votre pass d'entrée ${k.inviteTo} {couple}{date} : {places} place(s){table}.\nPrésentez ce QR code à l'entrée. Référence : {ref}\n\nVotre invitation : {lien}\n\n${k.closing}`;
+}
+
+export function buildPassMessage(
+  template: string | undefined,
+  vars: { nom: string; couple: string; places: number; tables: string[]; ref: string; lien: string; date: string },
+  eventType?: string | null,
+): string {
+  return (template?.trim() || defaultPassMessage(eventType))
+    .replace(/\{nom\}/g, vars.nom)
+    .replace(/\{couple\}/g, vars.couple)
+    .replace(/\{places\}/g, String(vars.places))
+    .replace(/\{table\}/g, vars.tables.length ? `, table ${vars.tables.join(' / ')}` : '')
+    .replace(/\{ref\}/g, vars.ref)
+    .replace(/\{lien\}/g, vars.lien)
+    .replace(/\{date\}/g, vars.date ? ` (${vars.date})` : '');
+}
+
 export function buildInviteMessage(
   template: string | undefined,
   vars: { nom: string; couple: string; lien: string },

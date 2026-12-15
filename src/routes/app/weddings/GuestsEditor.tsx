@@ -1,11 +1,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import SuccessModal from '../../../components/SuccessModal';
 import BulkWhatsAppSender, { readSent } from './BulkWhatsAppSender';
+import BulkPassSender, { readPassSent } from './BulkPassSender';
 import { useOutletContext } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Check, X, Users, Filter, ClipboardList, QrCode, Link2, MessageCircle, Download, FileSpreadsheet, Armchair, ArrowDownAZ, ArrowDownUp, ArrowUpAZ, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, Check, X, Users, Filter, ClipboardList, QrCode, Link2, MessageCircle, Download, FileSpreadsheet, Armchair, ArrowDownAZ, ArrowDownUp, ArrowUpAZ, Search, Ticket } from 'lucide-react';
 import { db } from '../../../lib/db';
 import type { Wedding, WeddingEvent, Guest, Section, GuestResponse, Json, TablePlan, TableAssignment } from '../../../types/database';
-import { formatDateTime } from '../../../lib/format';
+import { formatDate, formatDateTime } from '../../../lib/format';
 import { generateGuestQrDataUrl } from '../../../lib/guestQr';
 import { buildInviteMessage, coupleLabel, guestRef, invitationTheme, personalInviteUrl, whatsappLink } from '../../../lib/invitation';
 import GuestImportModal from '../../../components/GuestImportModal';
@@ -191,6 +192,11 @@ export default function GuestsEditor() {
   // Sélection multiple → envoi groupé guidé sur WhatsApp.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
+  // Envoi groupé des pass (QR d'entrée) sur WhatsApp.
+  const [passOpen, setPassOpen] = useState(false);
+  const [passSent, setPassSent] = useState<Record<string, string>>(() => readPassSent(wedding.id));
+  // Date affichée sur le pass, comme sur le site (date de la couverture, sinon 1re étape datée).
+  const [dateLabel, setDateLabel] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   // Plan de table (colonne « Table », attribution groupée, import Excel).
   const [tables, setTables] = useState<TablePlan[]>([]);
@@ -222,6 +228,9 @@ export default function GuestsEditor() {
       reloadTables();
       setQuestions(parseQuestionsFromSections((secs ?? []).filter((x: Section) => x.type === 'mixed')));
       setCategories(parseCategories(secs ?? []));
+      const cover = (secs ?? []).find((x: Section) => x.type === 'cover')?.content as Record<string, unknown> | undefined;
+      const firstDated = (evs ?? []).find((e: WeddingEvent) => e.date);
+      setDateLabel(typeof cover?.['date'] === 'string' && cover['date'] ? (cover['date'] as string) : firstDated?.date ? formatDate(firstDated.date) : '');
       setLoading(false);
 
       const guestIds = (g ?? []).map((row) => row.id);
@@ -811,7 +820,7 @@ export default function GuestsEditor() {
       {filteredGuests.length > 0 && !draft && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-borderlight bg-white px-3 py-2 text-sm">
           <span className="text-ink-secondary">
-            {selected.size > 0 ? `${selected.size} invité${selected.size > 1 ? 's' : ''} sélectionné${selected.size > 1 ? 's' : ''}` : 'Cochez des invités pour les placer à une table, les supprimer ou leur envoyer leur invitation sur WhatsApp.'}
+            {selected.size > 0 ? `${selected.size} invité${selected.size > 1 ? 's' : ''} sélectionné${selected.size > 1 ? 's' : ''}` : 'Cochez des invités pour les placer à une table, les supprimer, ou leur envoyer leur invitation ou leur pass sur WhatsApp.'}
           </span>
           <div className="ml-auto flex flex-wrap gap-2">
             <button
@@ -830,6 +839,9 @@ export default function GuestsEditor() {
                 </button>
                 <button type="button" className="btn-outline !py-1.5 text-xs hover:!border-red-300 hover:!text-red-600" onClick={() => setBulkDeleteOpen(true)}>
                   <Trash2 className="h-4 w-4" /> Supprimer ({selected.size})
+                </button>
+                <button type="button" className="btn-outline !py-1.5 text-xs" onClick={() => setPassOpen(true)} title="Envoyer à chacun son pass (QR d'entrée) sur WhatsApp, avec un message personnalisé">
+                  <Ticket className="h-4 w-4" /> Envoyer les pass ({selected.size})
                 </button>
                 <button type="button" className="btn !py-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700" onClick={() => setBulkOpen(true)}>
                   <MessageCircle className="h-4 w-4" /> Envoyer sur WhatsApp ({selected.size})
@@ -890,7 +902,7 @@ export default function GuestsEditor() {
                         })}
                       />
                     </td>
-                    <td className="px-4 py-3 font-medium text-ink">{g.name}{waSent[g.id] && <span className="ml-1 rounded-full bg-emerald-50 px-1.5 text-[10px] font-medium text-emerald-700" title={`Invitation envoyée sur WhatsApp le ${new Date(waSent[g.id]).toLocaleString('fr-FR')} (depuis cet appareil)`}>WhatsApp ✓</span>}{(g.plus_ones ?? 0) > 0 && <span className="ml-1 rounded-full bg-paper-cream px-1.5 text-xs text-ink-secondary" title="Accompagnants">+{g.plus_ones}</span>}{g.category && categories.find((c) => c.id === g.category) && <span className="ml-1 rounded-full border border-gold/40 px-1.5 text-[10px] text-gold">{categories.find((c) => c.id === g.category)!.label}</span>}</td>
+                    <td className="px-4 py-3 font-medium text-ink">{g.name}{waSent[g.id] && <span className="ml-1 rounded-full bg-emerald-50 px-1.5 text-[10px] font-medium text-emerald-700" title={`Invitation envoyée sur WhatsApp le ${new Date(waSent[g.id]).toLocaleString('fr-FR')} (depuis cet appareil)`}>WhatsApp ✓</span>}{passSent[g.id] && <span className="ml-1 rounded-full bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title={`Pass envoyé sur WhatsApp le ${new Date(passSent[g.id]).toLocaleString('fr-FR')} (depuis cet appareil)`}>Pass ✓</span>}{(g.plus_ones ?? 0) > 0 && <span className="ml-1 rounded-full bg-paper-cream px-1.5 text-xs text-ink-secondary" title="Accompagnants">+{g.plus_ones}</span>}{g.category && categories.find((c) => c.id === g.category) && <span className="ml-1 rounded-full border border-gold/40 px-1.5 text-[10px] text-gold">{categories.find((c) => c.id === g.category)!.label}</span>}</td>
                     <td className="px-4 py-3 text-ink-secondary">{g.phone ? formatPhone(g.phone) : '—'}</td>
                     <td className="px-4 py-3">
                       {(g.invited_events ?? []).length === 0 ? (
@@ -978,6 +990,18 @@ export default function GuestsEditor() {
         {eventFilter || selectedQuestion ? ' correspondant' + (filteredGuests.length > 1 ? 's' : '') : ' enregistré' + (filteredGuests.length > 1 ? 's' : '')}
         {eventFilter || selectedQuestion ? ` (sur ${guests.length} au total).` : '.'}
       </p>
+
+      {passOpen && (
+        <BulkPassSender
+          wedding={wedding}
+          guests={guests.filter((g) => selected.has(g.id))}
+          tables={tables}
+          assignments={assignments}
+          dateLabel={dateLabel}
+          onClose={() => setPassOpen(false)}
+          onSentChange={setPassSent}
+        />
+      )}
 
       {bulkOpen && (
         <BulkWhatsAppSender
