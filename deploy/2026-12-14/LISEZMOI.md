@@ -1,3 +1,5 @@
+> ℹ **Déployé le 14 décembre.** Version suivante : dossier `2026-12-15/` (paquets de celui-ci retirés).
+
 # Mise à jour du 14 décembre 2026 — events.etan237.com
 
 Version du 14 décembre 2026 (site : correctif galerie + fiabilité des écrans admin).
