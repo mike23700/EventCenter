@@ -1,3 +1,5 @@
+> ℹ **Remplacé par le dossier `2026-12-15-2/`** (qui contient aussi cette version) : paquets de celui-ci retirés.
+
 # Mise à jour du 15 décembre 2026 — events.etan237.com
 
 Version : commit `6d859c8` (branche `main`, poussée sur GitHub).
