@@ -78,10 +78,13 @@ export default function BulkPassSender({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
 
-  const withPhone = useMemo(() => guests.filter((g) => (g.phone ?? '').replace(/\D/g, '').length >= 8), [guests]);
-  const noPhone = useMemo(() => guests.filter((g) => !withPhone.includes(g)), [guests, withPhone]);
+  // Un seul invité (icône QR de la liste) : fenêtre « Pass de … », même sans numéro et même déjà envoyé.
+  const single = guests.length === 1;
+  const hasPhone = (g: Guest) => (g.phone ?? '').replace(/\D/g, '').length >= 8;
+  const withPhone = useMemo(() => guests.filter(hasPhone), [guests]);
+  const noPhone = useMemo(() => guests.filter((g) => !hasPhone(g)), [guests]);
   const queue = withPhone.filter((g) => !sent[g.id] && !skipped.includes(g.id));
-  const current = queue[0] ?? null;
+  const current = single ? guests[0] : queue[0] ?? null;
   const done = withPhone.filter((g) => sent[g.id]).length;
   const pct = withPhone.length ? Math.round((done / withPhone.length) * 100) : 0;
   const canShareFiles = typeof navigator !== 'undefined' && typeof navigator.canShare === 'function';
@@ -259,7 +262,7 @@ export default function BulkPassSender({
             <Ticket className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h3 className="font-display text-lg font-bold text-ink">Envoi des pass sur WhatsApp</h3>
+            <h3 className="font-display text-lg font-bold text-ink">{single ? `Pass de ${guests[0].name}` : 'Envoi des pass sur WhatsApp'}</h3>
             <p className="text-xs text-ink-secondary">
               Pour chaque invité : le pass (QR d'entrée) et son message. WhatsApp ne laisse pas un site joindre l'image tout seul :
               {canShareFiles ? ' « Partager le pass » → WhatsApp → choisir le contact.' : ' « Copier le pass », « Ouvrir WhatsApp », puis coller l’image (Ctrl+V) et Envoyer.'}
@@ -293,6 +296,7 @@ export default function BulkPassSender({
           </div>
 
           {/* Progression */}
+          {!single && (
           <div>
             <div className="mb-1 flex justify-between text-xs text-ink-secondary">
               <span>{done} / {withPhone.length} pass envoyé{done > 1 ? 's' : ''}</span>
@@ -302,11 +306,12 @@ export default function BulkPassSender({
               <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
             </div>
           </div>
+          )}
 
           {/* Invité en cours */}
           {current ? (
-            <div className="grid gap-4 rounded-xl border border-gold/40 bg-paper-warm p-4 sm:grid-cols-[9rem,1fr]">
-              <div className="mx-auto w-36 overflow-hidden rounded-lg border border-borderlight bg-white sm:mx-0">
+            <div className={`grid gap-4 rounded-xl border border-gold/40 bg-paper-warm p-4 ${single ? 'sm:grid-cols-[14rem,1fr]' : 'sm:grid-cols-[9rem,1fr]'}`}>
+              <div className={`mx-auto overflow-hidden rounded-lg border border-borderlight bg-white sm:mx-0 ${single ? 'w-56' : 'w-36'}`}>
                 {ready && png ? (
                   <img src={png.url} alt={`Pass de ${current.name}`} className="block h-auto w-full" />
                 ) : (
@@ -314,9 +319,13 @@ export default function BulkPassSender({
                 )}
               </div>
               <div className="min-w-0">
-                <p className="text-xs uppercase tracking-wide text-ink-secondary">Suivant · {withPhone.length - queue.length + 1} sur {withPhone.length}</p>
+                {single ? (
+                  sent[current.id] && <p className="text-xs font-medium text-emerald-700">Pass déjà envoyé le {new Date(sent[current.id]).toLocaleString('fr-FR')}</p>
+                ) : (
+                  <p className="text-xs uppercase tracking-wide text-ink-secondary">Suivant · {withPhone.length - queue.length + 1} sur {withPhone.length}</p>
+                )}
                 <p className="mt-1 font-display text-xl font-bold text-ink">{current.name}</p>
-                <p className="text-sm text-ink-secondary">{current.phone}</p>
+                <p className="text-sm text-ink-secondary">{current.phone || 'Pas de numéro : téléchargez le pass pour l’envoyer autrement.'}</p>
                 <pre className="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-lg bg-white p-2.5 font-sans text-xs text-ink">{messageFor(current)}</pre>
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -330,6 +339,12 @@ export default function BulkPassSender({
                       {copied ? <Check className="h-4 w-4" /> : <ClipboardCopy className="h-4 w-4" />} {copied ? 'Pass copié' : '1. Copier le pass'}
                     </button>
                   )}
+                  {single && (
+                    <button type="button" onClick={download} disabled={!ready} className="btn-primary">
+                      <Download className="h-4 w-4" /> Télécharger le pass
+                    </button>
+                  )}
+                  {hasPhone(current) && (
                   <a
                     href={whatsappLink(current.phone, messageFor(current))}
                     target="_blank"
@@ -344,12 +359,17 @@ export default function BulkPassSender({
                     <MessageCircle className="h-4 w-4" /> {canCopyImage && !canShareFiles ? '2. ' : ''}Ouvrir WhatsApp
                     <ChevronRight className="h-4 w-4" />
                   </a>
-                  <button type="button" onClick={download} disabled={!ready} className="btn-outline" title="Télécharger l'image du pass">
-                    <Download className="h-4 w-4" />
-                  </button>
-                  <button type="button" onClick={() => setSkipped((s) => [...s, current.id])} className="btn-outline" title="Passer à l'invité suivant">
-                    <SkipForward className="h-4 w-4" /> Passer
-                  </button>
+                  )}
+                  {!single && (
+                    <>
+                      <button type="button" onClick={download} disabled={!ready} className="btn-outline" title="Télécharger l'image du pass">
+                        <Download className="h-4 w-4" />
+                      </button>
+                      <button type="button" onClick={() => setSkipped((s) => [...s, current.id])} className="btn-outline" title="Passer à l'invité suivant">
+                        <SkipForward className="h-4 w-4" /> Passer
+                      </button>
+                    </>
+                  )}
                 </div>
                 {copied && !canShareFiles && (
                   <p className="mt-2 text-xs text-emerald-700">Ouvrez WhatsApp, collez l'image dans la conversation (Ctrl+V), vérifiez le message puis Envoyer.</p>
@@ -372,6 +392,7 @@ export default function BulkPassSender({
           )}
 
           {/* Liste complète */}
+          {!single && (
           <ul className="divide-y divide-borderlight rounded-xl border border-borderlight">
             {withPhone.map((g) => (
               <li key={g.id} className="flex items-center gap-3 px-3 py-2 text-sm">
@@ -389,8 +410,9 @@ export default function BulkPassSender({
               </li>
             ))}
           </ul>
+          )}
 
-          {noPhone.length > 0 && (
+          {!single && noPhone.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
               <p className="flex items-center gap-2 text-sm font-medium text-amber-800">
                 <PhoneOff className="h-4 w-4" /> {noPhone.length} invité{noPhone.length > 1 ? 's' : ''} sans numéro

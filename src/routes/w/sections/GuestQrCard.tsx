@@ -57,16 +57,20 @@ export default function GuestQrCard({
   }, [weddingId, guest]);
 
   async function buildPng(): Promise<Blob> {
+    // Clic avant la fin du chargement : on attend le QR et les détails (places, table,
+    // référence), pour que le pass soit toujours complet — le même que celui envoyé par l'admin.
+    const qr = dataUrl || (await generateGuestQrDataUrl(weddingId, guest.qr_token));
+    const d = details ?? (await fetchPassDetails(weddingId, guest).catch(() => null));
     return renderPassImage({
       tpl,
       accent,
       couple: ctx.couple,
       dateLabel: ctx.dateLabel,
       guestName: guest.name,
-      persons: details?.persons ?? 1,
-      tables: details?.tables ?? [],
-      reference: details?.ref ?? '',
-      qrDataUrl: dataUrl,
+      persons: d?.persons ?? 1 + Math.max(0, guest.plus_ones ?? 0),
+      tables: d?.tables ?? [],
+      reference: d?.ref ?? guest.qr_token.replace(/-/g, '').slice(0, 8).toUpperCase(),
+      qrDataUrl: qr,
     });
   }
 

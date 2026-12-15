@@ -7,7 +7,6 @@ import { Plus, Pencil, Trash2, Check, X, Users, Filter, ClipboardList, QrCode, L
 import { db } from '../../../lib/db';
 import type { Wedding, WeddingEvent, Guest, Section, GuestResponse, Json, TablePlan, TableAssignment } from '../../../types/database';
 import { formatDate, formatDateTime } from '../../../lib/format';
-import { generateGuestQrDataUrl } from '../../../lib/guestQr';
 import { buildInviteMessage, coupleLabel, guestRef, invitationTheme, personalInviteUrl, whatsappLink } from '../../../lib/invitation';
 import GuestImportModal from '../../../components/GuestImportModal';
 import { AdminPageSkeleton } from '../../../components/Skeleton';
@@ -58,31 +57,6 @@ function csvCell(v: string): string {
 }
 
 /** Bouton de téléchargement du QR d'invitation d'un invité (pour impression/envoi). */
-function GuestQrDownload({ wedding, guest }: { wedding: Wedding; guest: Guest }) {
-  const [dataUrl, setDataUrl] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  async function download() {
-    setLoading(true);
-    const url = dataUrl || (await generateGuestQrDataUrl(wedding.id, guest.qr_token));
-    if (!dataUrl) setDataUrl(url);
-    setLoading(false);
-    // Déclenche le téléchargement immédiatement (au lieu d'attendre un
-    // second clic sur un <a> qui n'apparaîtrait qu'après génération).
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `invitation-${guest.name.trim().toLowerCase().replace(/\s+/g, '-')}.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
-
-  return (
-    <button onClick={download} disabled={loading} className="btn-outline !px-2" title="Télécharger le QR">
-      <QrCode className="h-4 w-4" />
-    </button>
-  );
-}
 
 interface Draft {
   id?: string;
@@ -193,7 +167,8 @@ export default function GuestsEditor() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   // Envoi groupé des pass (QR d'entrée) sur WhatsApp.
-  const [passOpen, setPassOpen] = useState(false);
+  // Pass ouverts : la sélection (envoi groupé) ou un seul invité (icône QR de la ligne).
+  const [passFor, setPassFor] = useState<Guest[] | null>(null);
   const [passSent, setPassSent] = useState<Record<string, string>>(() => readPassSent(wedding.id));
   // Date affichée sur le pass, comme sur le site (date de la couverture, sinon 1re étape datée).
   const [dateLabel, setDateLabel] = useState('');
@@ -840,7 +815,7 @@ export default function GuestsEditor() {
                 <button type="button" className="btn-outline !py-1.5 text-xs hover:!border-red-300 hover:!text-red-600" onClick={() => setBulkDeleteOpen(true)}>
                   <Trash2 className="h-4 w-4" /> Supprimer ({selected.size})
                 </button>
-                <button type="button" className="btn-outline !py-1.5 text-xs" onClick={() => setPassOpen(true)} title="Envoyer à chacun son pass (QR d'entrée) sur WhatsApp, avec un message personnalisé">
+                <button type="button" className="btn-outline !py-1.5 text-xs" onClick={() => setPassFor(guests.filter((g) => selected.has(g.id)))} title="Envoyer à chacun son pass (QR d'entrée) sur WhatsApp, avec un message personnalisé">
                   <Ticket className="h-4 w-4" /> Envoyer les pass ({selected.size})
                 </button>
                 <button type="button" className="btn !py-1.5 bg-emerald-600 text-xs text-white hover:bg-emerald-700" onClick={() => setBulkOpen(true)}>
@@ -955,7 +930,9 @@ export default function GuestsEditor() {
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-1">
                         <GuestInviteActions wedding={wedding} guest={g} />
-                        <GuestQrDownload wedding={wedding} guest={g} />
+                        <button onClick={() => setPassFor([g])} className="btn-outline !px-2" title="Voir le pass (QR d'entrée) : télécharger, copier, envoyer sur WhatsApp">
+                          <QrCode className="h-4 w-4" />
+                        </button>
                         <button onClick={() => openEdit(g)} className="btn-outline !px-2" title="Modifier"><Pencil className="h-4 w-4" /></button>
                         <button onClick={() => setConfirmingDelete(g)} className="btn-outline !px-2 hover:!border-red-300 hover:!text-red-600" title="Supprimer"><Trash2 className="h-4 w-4" /></button>
                       </div>
@@ -991,14 +968,14 @@ export default function GuestsEditor() {
         {eventFilter || selectedQuestion ? ` (sur ${guests.length} au total).` : '.'}
       </p>
 
-      {passOpen && (
+      {passFor && (
         <BulkPassSender
           wedding={wedding}
-          guests={guests.filter((g) => selected.has(g.id))}
+          guests={passFor}
           tables={tables}
           assignments={assignments}
           dateLabel={dateLabel}
-          onClose={() => setPassOpen(false)}
+          onClose={() => setPassFor(null)}
           onSentChange={setPassSent}
         />
       )}
