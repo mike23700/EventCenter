@@ -34,7 +34,9 @@ function toStr(v: unknown): string {
 /** Réponses de l'hébergeur quand l'application ne répond pas (redémarrage, surcharge). */
 const BUSY_STATUSES = [502, 503, 504];
 /** Pauses avant les nouveaux essais (en ms). */
-const RETRY_DELAYS = [1200, 3000];
+// ≈ 15 s au total : une relance de l'application par o2switch (Passenger) prend souvent
+// plusieurs secondes ; l'action aboutit alors simplement un peu plus tard.
+const RETRY_DELAYS = [1500, 4000, 9000];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** `T` = type d'une ligne ; `Row` = forme du résultat (`T[]` par défaut, `T`/`T | null` après `.single()`/`.maybeSingle()`). */

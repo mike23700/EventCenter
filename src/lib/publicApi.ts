@@ -56,14 +56,16 @@ export class PublicApiError extends Error {
 const BUSY_STATUSES = [502, 503, 504];
 const BUSY_MESSAGE = 'Le site est momentanément surchargé ou en cours de redémarrage. Réessayez dans quelques secondes.';
 /** Pauses avant les nouveaux essais (en ms). */
-const RETRY_DELAYS = [1200, 3000];
+// ≈ 15 s au total : une relance de l'application par o2switch (Passenger) prend souvent
+// plusieurs secondes ; l'action aboutit alors simplement un peu plus tard.
+const RETRY_DELAYS = [1500, 4000, 9000];
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Appel à l'API publique. Si l'hébergeur répond « indisponible » (502 / 503 /
  * 504 : l'application ne l'a pas reçu) ou si le réseau coupe, on réessaie
- * automatiquement deux fois ; sinon on renvoie l'erreur de l'application.
+ * automatiquement trois fois (≈ 15 s) ; sinon on renvoie l'erreur de l'application.
  * Une erreur « indisponible » porte `busy = true` (à ne pas confondre avec
  * une vraie réponse comme « lien inconnu »).
  */
