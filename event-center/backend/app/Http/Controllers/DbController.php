@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\HttpError;
 use App\Support\Json;
+use App\Support\MediaFiles;
 use App\Support\Pg;
 use App\Support\PgJson;
 use App\Support\Policies;
@@ -334,7 +335,20 @@ class DbController extends Controller
             $params = [...$params, ...$scope['params']];
         }
 
-        return Json::ok(Pg::select("delete from {$t} where ".implode(' and ', $parts).' returning *', $params));
+        $deleted = Pg::select("delete from {$t} where ".implode(' and ', $parts).' returning *', $params);
+
+        // Fichiers sur le disque : une ligne supprimée ne laisse pas ses médias.
+        if ($t === 'media') {
+            foreach ($deleted as $row) {
+                MediaFiles::deleteMediaFile($row['storage_path'] ?? null);
+            }
+        } elseif ($t === 'weddings') {
+            foreach ($deleted as $row) {
+                MediaFiles::deleteWeddingFolders($row['slug'] ?? null);
+            }
+        }
+
+        return Json::ok($deleted);
     }
 
     // ==================================================================

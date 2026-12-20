@@ -8,7 +8,7 @@ import { readFrame, frameHint, type FrameConfig } from '../../../lib/frames';
 import { isSnapchatUrl } from '../../w/sections/SnapchatSection';
 import { coverImageHint, locationImageHint } from '../../../lib/imageHints';
 import { clampWords, countWords, STORY_MAX_WORDS } from '../../../lib/wordLimits';
-import { GALLERY_LAYOUTS, readGalleryLayout } from '../../w/GalleryLayouts';
+import { GALLERY_LAYOUTS, GALLERY_MAX_ON_SITE_CHOICES, readGalleryLayout, readGalleryMaxOnSite } from '../../w/GalleryLayouts';
 import { MAX_ANIMATED_SECONDS, validateAnimatedImage } from '../../../lib/media';
 import { eventKind } from '../../../lib/eventKinds';
 
@@ -717,6 +717,22 @@ export default function SectionContentEditor({ type, content, onChange, folder =
             <input type="checkbox" checked={bool('show_on_site')} onChange={(e) => set('show_on_site', e.target.checked)} />
             Afficher aussi les photos publiées dans cette section du site (sinon seulement sur la page « Voir la galerie »)
           </label>
+          {bool('show_on_site') && (
+            <Field label="Nombre de photos et vidéos affichées sur le site">
+              <select
+                className="input"
+                value={String(readGalleryMaxOnSite(record['max_on_site']))}
+                onChange={(e) => set('max_on_site', Number(e.target.value))}
+              >
+                {GALLERY_MAX_ON_SITE_CHOICES.map((n) => (
+                  <option key={n} value={n}>{n} les plus récentes</option>
+                ))}
+              </select>
+              <span className="mt-1 block text-xs text-ink-secondary">
+                Les autres restent visibles sur la page « Voir la galerie ».
+              </span>
+            </Field>
+          )}
           <details className="group rounded-xl border border-borderlight">
             <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm">
               <span className="font-medium text-ink">Disposition des photos</span>

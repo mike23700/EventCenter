@@ -8,7 +8,7 @@ import GalleryUploadButton from './GalleryUploadButton';
 import { useTextStyle } from '../../../lib/textStyles';
 import { db } from '../../../lib/db';
 import type { Media } from '../../../types/database';
-import GalleryView, { readGalleryLayout } from '../GalleryLayouts';
+import GalleryView, { readGalleryLayout, readGalleryMaxOnSite } from '../GalleryLayouts';
 import Lightbox from '../Lightbox';
 import { useCachedQuery } from '../../../lib/swrCache';
 import { GalleryGridSkeleton } from '../../../components/Skeleton';
@@ -18,7 +18,7 @@ import { GalleryGridSkeleton } from '../../../components/Skeleton';
  * photo/vidéo et un bouton vers la galerie publique dédiée (`/w/:slug/galerie`).
  * Si « Afficher les photos sur le site » est coché, les derniers médias
  * publiés s'affichent aussi ici, dans la disposition choisie.
- * Contenu : { title, intro, auto_publish, layout, show_on_site }
+ * Contenu : { title, intro, auto_publish, layout, show_on_site, max_on_site }
  */
 export default function Gallery({ content, accent, tpl, wedding }: SectionProps) {
   const c = asRecord(content);
@@ -29,11 +29,11 @@ export default function Gallery({ content, accent, tpl, wedding }: SectionProps)
   const autoPublish = c['auto_publish'] === true;
   const showOnSite = c['show_on_site'] === true;
   const layout = readGalleryLayout(c['layout']);
-  // Tous les médias publiés (plafond de sécurité) ; la page galerie reste la vue complète.
-  const max = 60;
+  // Les N plus récents (réglable dans l'admin, 12 par défaut) ; la page galerie reste la vue complète.
+  const max = readGalleryMaxOnSite(c['max_on_site']);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   // Derniers médias publiés : copie de la dernière visite, puis rafraîchie.
-  const media = useCachedQuery<Media[]>(showOnSite ? `gallery-section:${wedding.id}` : null, async () => {
+  const media = useCachedQuery<Media[]>(showOnSite ? `gallery-section:${wedding.id}:${max}` : null, async () => {
     const { data, error } = await db
       .from('media')
       .select('*')

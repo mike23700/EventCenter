@@ -38,12 +38,13 @@ export default function AmbientPetals({ kind, colors }: { kind: AmbientKind; col
     let h = 0;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const resize = () => {
-      w = window.innerWidth;
-      h = window.innerHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      canvas.style.width = `${w}px`;
-      canvas.style.height = `${h}px`;
+      // Taille réelle du calque (inset-0 = la zone visible, barre de défilement
+      // exclue). window.innerWidth l'inclut : le calque dépassait de l'écran et
+      // la page glissait légèrement de côté sur téléphone.
+      w = canvas.clientWidth || document.documentElement.clientWidth;
+      h = canvas.clientHeight || window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
@@ -184,7 +185,7 @@ export default function AmbientPetals({ kind, colors }: { kind: AmbientKind; col
   }, [kind, colorKey]);
 
   if (kind === 'none') return null;
-  return <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 z-[25]" />;
+  return <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 z-[25] h-full w-full" />;
 }
 
 /** Éclaircit (+) ou assombrit (−) une couleur hexadécimale. */
