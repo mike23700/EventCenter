@@ -1,0 +1,92 @@
+[
+  {
+    "file": "marche-nuptiale-mendelssohn.mp3",
+    "title": "Marche nuptiale (Le Songe d'une nuit d'été)",
+    "composer": "Felix Mendelssohn",
+    "duration": 240,
+    "license": "Public domain",
+    "author": "European Archive (via Musopen)",
+    "source": "https://commons.wikimedia.org/wiki/File:A_Midsummer_Night%27s_Dream_Op._61_Wedding_March_(Mendelssohn)_European_Archive.ogg"
+  },
+  {
+    "file": "choeur-nuptial-wagner.mp3",
+    "title": "Chœur nuptial (Lohengrin)",
+    "composer": "Richard Wagner",
+    "duration": 139,
+    "license": "CC BY 3.0",
+    "author": "Kevin MacLeod (incompetech.com)",
+    "source": "https://commons.wikimedia.org/wiki/File:Kevin_MacLeod_-_Wagner_Bridal_Chorus.ogg"
+  },
+  {
+    "file": "canon-pachelbel.mp3",
+    "title": "Canon en ré majeur",
+    "composer": "Johann Pachelbel",
+    "duration": 229,
+    "license": "Public domain",
+    "author": "United States Air Force Band, Strolling Strings (arr. Frank Hudson)",
+    "source": "https://commons.wikimedia.org/wiki/File:Canon_(2004)_-_Strolling_Strings_-_United_States_Air_Force_Band.mp3"
+  },
+  {
+    "file": "air-bach.mp3",
+    "title": "Air sur la corde de sol",
+    "composer": "Jean-Sébastien Bach",
+    "duration": 183,
+    "license": "Public domain",
+    "author": "United States Air Force Band, Air Force Strings",
+    "source": "https://commons.wikimedia.org/wiki/File:Air_-_Air_Force_Strings_-_United_States_Air_Force_Band.mp3"
+  },
+  {
+    "file": "jesus-que-ma-joie-bach.mp3",
+    "title": "Jésus, que ma joie demeure",
+    "composer": "Jean-Sébastien Bach",
+    "duration": 202,
+    "license": "CC0",
+    "author": "Orchestra Gli Armonici (via Musopen)",
+    "source": "https://commons.wikimedia.org/wiki/File:Bach,_BWV_147,_10._Jesus_bleibet_meine_Freude.ogg"
+  },
+  {
+    "file": "ave-maria-schubert.mp3",
+    "title": "Ave Maria",
+    "composer": "Franz Schubert",
+    "duration": 240,
+    "license": "CC0",
+    "author": "Free Tim",
+    "source": "https://commons.wikimedia.org/wiki/File:Free_Tim_-_Schuberts_Ave_Maria.ogg"
+  },
+  {
+    "file": "arrivee-reine-de-saba-haendel.mp3",
+    "title": "L'Arrivée de la reine de Saba",
+    "composer": "Georg Friedrich Haendel",
+    "duration": 201,
+    "license": "CC BY-SA 2.0",
+    "author": "Advent Chamber Orchestra (dir. Roxanna Pavel Goldstein)",
+    "source": "https://commons.wikimedia.org/wiki/File:Handel_-_Arrival_of_the_Queen_of_Sheba.ogg"
+  },
+  {
+    "file": "clair-de-lune-debussy.mp3",
+    "title": "Clair de lune (Suite bergamasque)",
+    "composer": "Claude Debussy",
+    "duration": 240,
+    "license": "Public domain",
+    "author": "Laurens Goedhart (piano)",
+    "source": "https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg"
+  },
+  {
+    "file": "gymnopedie-satie.mp3",
+    "title": "Gymnopédie n° 1",
+    "composer": "Erik Satie",
+    "duration": 184,
+    "license": "Public domain",
+    "author": "Robin Alciatore (via Musopen)",
+    "source": "https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg"
+  },
+  {
+    "file": "printemps-vivaldi.mp3",
+    "title": "Le Printemps (Les Quatre Saisons), I. Allegro",
+    "composer": "Antonio Vivaldi",
+    "duration": 215,
+    "license": "CC BY-SA 4.0",
+    "author": "John Harrison (violon), Wichita State University",
+    "source": "https://commons.wikimedia.org/wiki/File:Vivaldi_-_Four_Seasons_1_Spring_mvt_1_Allegro_-_John_Harrison_violin.oga"
+  }
+]
