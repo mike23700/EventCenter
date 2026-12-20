@@ -93,8 +93,12 @@ case "$DB_URL$SECRET" in *"'"*) die "Apostrophe dans DATABASE_URL ou SESSION_SEC
 ok "Base de données joignable, secret de session repris"
 
 # Dossier des photos de l'application Node (le même sera utilisé).
-UPL_REL="$(nodeenv UPLOADS_DIR)"; UPL_REL="${UPL_REL:-../public/uploads}"
-case "$UPL_REL" in /*) UPL="$UPL_REL" ;; *) UPL="$(cd "$NODE_APP/server" 2>/dev/null && realpath -m "$UPL_REL" || true)" ;; esac
+# Mise à jour : celui du .env Laravel (l'application Node peut avoir été supprimée).
+UPL="$(envval UPLOADS_DIR)"
+if [ -z "$UPL" ]; then
+  UPL_REL="$(nodeenv UPLOADS_DIR)"; UPL_REL="${UPL_REL:-../public/uploads}"
+  case "$UPL_REL" in /*) UPL="$UPL_REL" ;; *) UPL="$(cd "$NODE_APP/server" 2>/dev/null && realpath -m "$UPL_REL" || true)" ;; esac
+fi
 [ -n "$UPL" ] && [ -d "$UPL" ] || die "Dossier des photos introuvable ($UPL). Vérifiez UPLOADS_DIR de l'application Node."
 ok "Photos : $UPL ($(du -sh "$UPL" | cut -f1))"
 
