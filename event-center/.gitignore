@@ -4,3 +4,6 @@ dist
 public/uploads/
 *.log
 .env
+# Kits de déploiement générés (bash deploy/build-laravel.sh)
+deploy/*.zip
+deploy/*/*.zip

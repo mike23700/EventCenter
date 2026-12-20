@@ -37,7 +37,7 @@ const KINDS: Record<string, { kind: 'image' | 'video' | 'audio'; mimes: string[]
   '.ogg': { kind: 'audio', mimes: ['audio/ogg', 'video/ogg'] },
 };
 
-const MAX_BY_KIND = { image: 10 * 1024 * 1024, audio: 15 * 1024 * 1024, video: 100 * 1024 * 1024 };
+const MAX_BY_KIND = { image: 10 * 1024 * 1024, audio: 15 * 1024 * 1024, video: 200 * 1024 * 1024 };
 const MAX_BYTES = MAX_BY_KIND.video;
 
 // Dossier de dépôt des invités : weddings/<slug>/galerie-invites

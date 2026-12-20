@@ -57,7 +57,7 @@ Choix techniques importants :
 - **IP réelle.** Aucun proxy de confiance par défaut (`config/trustedproxy.php`, réglable par `TRUSTED_PROXIES`). Sans cela, `X-Forwarded-For` permettrait de falsifier son IP et de contourner les limites. C'est testé.
 - **CSRF.** Toute écriture venant d'une autre origine est refusée (`SameOriginWrites`), en plus de SameSite.
 - **Fichiers envoyés.** Extensions en liste blanche, limites par type, dossiers autorisés par compte, noms aléatoires. **En plus de Node** : le contenu réel est vérifié (`finfo`), donc une page HTML, un SVG ou un script renommé en `.jpg` est refusé.
-- **Taille des requêtes.** Corps JSON limité à 1 Mo (`LimitJsonBody`) ; PHP accepte jusqu'à 120 Mo pour les vidéos.
+- **Taille des requêtes.** Corps JSON limité à 1 Mo (`LimitJsonBody`) ; PHP accepte jusqu’à 220 Mo pour les vidéos.
 - **Erreurs.** Le format `{data:null, error:{message}}` est conservé. Aucun détail technique n'est renvoyé en production (`APP_DEBUG=false`). Seuls les messages de contrainte Postgres utiles (22xxx et 23xxx) sont transmis.
 - **En-têtes.** `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `COOP`, et HSTS en HTTPS.
 - **Ce qui n'est pas activé.** Laravel n'a ni session, ni cookies chiffrés, ni jeton CSRF : aucune surface en plus. Les routes `storage/*` et `/up` sont retirées.
@@ -93,7 +93,7 @@ Choix techniques importants :
 2. **Tests avec base de données** (`backend/tests/`) : transformer les scénarios de comparaison Node/Laravel en tests PHPUnit sur une base Postgres de test. Les 18 tests sans base existent déjà.
 3. **Limites PHP sur o2switch.** Dans cPanel → Sélecteur de version PHP → Options :
    - PHP 8.3 ou 8.4 ;
-   - `upload_max_filesize = 110M` et `post_max_size = 120M` pour les vidéos de 100 Mo ;
+   - `upload_max_filesize = 210M` et `post_max_size = 220M` pour les vidéos de 200 Mo ;
    - `memory_limit = 256M` ;
    - extensions `pdo_pgsql`, `mbstring`, `openssl`.
 4. **Kit de déploiement Laravel** : script de construction (`composer install --no-dev`, `config:cache`, `route:cache`), zip et LISEZMOI, sur le modèle de `deploy/build.sh`.
@@ -101,6 +101,8 @@ Choix techniques importants :
 6. **Ensuite, après une période sans incident** : arrêter l'application Node dans cPanel, retirer le cron `*/2` du contrôle de vie (il devient facultatif) et supprimer `server/`.
 
 ## 4. Déploiement prévu sur o2switch
+
+> **Plan complet et kit prêts : voir [`deploy/PLAN-DEPLOIEMENT.md`](deploy/PLAN-DEPLOIEMENT.md)** (construction : `bash event-center/deploy/build-laravel.sh`, installation : `install-laravel.sh`). Le kit installe Laravel dans `~/eventcenter-laravel` (dossier web `public/`, code `backend/` hors ligne) ; la bascule se fait en changeant la racine du domaine dans cPanel. Testé sur un Apache + PHP 8.3 local : HTTPS forcé, `.env` inaccessible, cookie `Secure`, vidéo de 150 Mo acceptée, 304 conservé malgré le suffixe `-gzip` ajouté par Apache.
 
 ```
 ~/eventcenter-laravel/backend/     ← Laravel (hors de public_html : .env et code invisibles du web)

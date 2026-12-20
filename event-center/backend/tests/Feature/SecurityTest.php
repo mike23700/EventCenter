@@ -91,4 +91,14 @@ class SecurityTest extends TestCase
         $this->postJson('/api/auth/login', [])->assertStatus(400)
             ->assertExactJson(['error' => 'Email et mot de passe requis.']);
     }
+
+    public function test_etag_et_304_meme_avec_suffixe_gzip_d_apache(): void
+    {
+        $this->app['router']->middleware('api')->get('/api/_etag', fn () => response()->json(['a' => 1]));
+        $etag = $this->getJson('/api/_etag')->headers->get('ETag');
+        $this->assertNotEmpty($etag);
+        $this->withHeaders(['If-None-Match' => $etag])->getJson('/api/_etag')->assertStatus(304);
+        $gz = substr($etag, 0, -1).'-gzip"';
+        $this->withHeaders(['If-None-Match' => $gz])->getJson('/api/_etag')->assertStatus(304);
+    }
 }

@@ -24,6 +24,13 @@ class ApiEtag
         if (! is_string($content) || $content === '') {
             return $response;
         }
+        // Apache (mod_deflate) ajoute « -gzip » à l'ETag des réponses
+        // compressées : le navigateur le renvoie tel quel. On le retire avant
+        // de comparer, sinon le 304 ne se déclencherait jamais en production.
+        $inm = (string) $request->headers->get('If-None-Match', '');
+        if ($inm !== '') {
+            $request->headers->set('If-None-Match', preg_replace('/-(gzip|br)(?=")/', '', $inm));
+        }
         $response->setEtag(substr(hash('sha256', $content), 0, 32), true);
         $response->isNotModified($request); // passe en 304 si If-None-Match correspond
 

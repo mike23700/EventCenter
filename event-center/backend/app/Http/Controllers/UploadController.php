@@ -17,7 +17,7 @@ use Illuminate\Http\UploadedFile;
  * (public_html/uploads en production, servi directement par Apache).
  *
  * Attention o2switch : upload_max_filesize et post_max_size (PHP) doivent
- * être ≥ 100 Mo pour les vidéos (cPanel → Sélecteur PHP → Options).
+ * être ≥ 210 Mo pour les vidéos de 200 Mo (cPanel → Sélecteur PHP → Options).
  */
 class UploadController extends Controller
 {
@@ -45,7 +45,7 @@ class UploadController extends Controller
         'ogg' => ['audio', ['audio/ogg', 'video/ogg']],
     ];
 
-    private const MAX_BY_KIND = ['image' => 10 * 1024 * 1024, 'audio' => 15 * 1024 * 1024, 'video' => 100 * 1024 * 1024];
+    private const MAX_BY_KIND = ['image' => 10 * 1024 * 1024, 'audio' => 15 * 1024 * 1024, 'video' => 200 * 1024 * 1024];
 
     // Dossier de dépôt des invités : weddings/<slug>/galerie-invites
     private const GUEST_FOLDER_RE = '#^weddings/([a-z0-9-]+)/galerie-invites$#';

@@ -21,7 +21,7 @@ fi
 docker rm -f etan-laravel >/dev/null 2>&1 || true
 docker run -d --name etan-laravel --network host -u "$(id -u):$(id -g)" \
   -v "$ROOT:$ROOT" -w "$ROOT/backend/public" --entrypoint php "$IMAGE" \
-  -d upload_max_filesize=110M -d post_max_size=120M \
+  -d upload_max_filesize=210M -d post_max_size=220M \
   -S 0.0.0.0:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php >/dev/null
 
 sleep 1
