@@ -28,6 +28,14 @@ export function readGalleryLayout(v: unknown): GalleryLayout {
   return GALLERY_LAYOUTS.some((l) => l.id === v) ? (v as GalleryLayout) : 'grid';
 }
 
+/** Nombre de médias affichés dans la section Galerie du site (les plus récents). */
+export const GALLERY_MAX_ON_SITE_CHOICES = [4, 6, 8, 12, 18, 24, 36, 60] as const;
+export const GALLERY_MAX_ON_SITE_DEFAULT = 12;
+export function readGalleryMaxOnSite(v: unknown): number {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 60 ? n : GALLERY_MAX_ON_SITE_DEFAULT;
+}
+
 type Props = {
   items: Media[];
   layout: GalleryLayout;

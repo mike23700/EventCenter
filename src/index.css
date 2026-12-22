@@ -3,8 +3,22 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body {
+    /* Sécurité téléphone : rien ne doit faire glisser la page de côté
+       (décors en bord d'écran, animations). « clip » ne crée pas de zone de
+       défilement : les éléments « sticky » continuent de fonctionner. */
+    overflow-x: clip;
+  }
   html {
     -webkit-text-size-adjust: 100%;
+  }
+  /* Rien ne doit élargir la page sur téléphone (décors des modèles, calques
+     animés…) : on coupe ce qui dépasse à droite/gauche. « clip » (et non
+     « hidden ») ne crée pas de zone de défilement : position: sticky marche. */
+  html,
+  body {
+    overflow-x: clip;
   }
   body {
     @apply bg-paper-warm text-ink antialiased;
