@@ -1,7 +1,15 @@
 import { useRef, useState } from 'react';
 import { Camera, Check, ImagePlus, Loader2, Video, X } from 'lucide-react';
 import { db } from '../../../lib/db';
-import { uploadFile, validateGalleryFile } from '../../../lib/media';
+import {
+  galleryFileKey,
+  gallerySendFailureMessage,
+  keepUnsentGalleryItems,
+  mergeGalleryQueue,
+  uploadFile,
+  validateGalleryFile,
+  type GalleryQueueItem,
+} from '../../../lib/media';
 import CameraCapture from './CameraCapture';
 
 /**
@@ -24,6 +32,14 @@ function thanks(n: number, published: boolean): string {
   return published ? 'Merci ! Votre média est publié dans la galerie.' : 'Merci ! Votre média sera visible après validation.';
 }
 
+function sendErrorMessage(e: unknown): string {
+  if (e instanceof Error && e.message) return e.message;
+  if (e && typeof e === 'object' && 'message' in e && typeof (e as { message: unknown }).message === 'string') {
+    return (e as { message: string }).message;
+  }
+  return 'Envoi impossible';
+}
+
 export default function GalleryUploadButton({
   weddingId,
   weddingSlug,
@@ -43,44 +59,89 @@ export default function GalleryUploadButton({
   const [error, setError] = useState('');
   const [webcamOpen, setWebcamOpen] = useState(false);
   const [cameraChoice, setCameraChoice] = useState(false);
+  const [queue, setQueue] = useState<GalleryQueueItem[]>([]);
   const photoInput = useRef<HTMLInputElement>(null);
   const videoInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
+  const sending = useRef(false);
 
-  async function send(files: File[]) {
-    if (files.length === 0) return;
-    for (const f of files) {
-      const sizeError = validateGalleryFile(f);
-      if (sizeError) {
-        setError(files.length > 1 ? `« ${f.name} » : ${sizeError}` : sizeError);
-        return;
-      }
-    }
-    setError('');
-    setUploading({ done: 0, total: files.length });
-    let ok = 0;
+  async function uploadOne(file: File) {
+    const type = file.type.startsWith('video') ? 'video' : 'image';
+    const path = await uploadFile(file, { bucket: 'media', folder: `weddings/${weddingSlug}/galerie-invites` });
+    // Statut (« en attente » ou publié) et auteur sont fixés par le serveur.
+    const { error: insertError } = await db.from('media').insert({ wedding_id: weddingId, type, storage_path: path });
+    if (insertError) throw insertError;
+  }
+
+  async function sendFiles(files: File[], fromQueue: boolean) {
+    if (files.length === 0 || sending.current) return;
+    sending.current = true;
     try {
+      setError('');
+      setUploading({ done: 0, total: files.length });
+      const sentKeys: string[] = [];
+      const failures: { name: string; message: string }[] = [];
+      let ok = 0;
       for (const file of files) {
-        const type = file.type.startsWith('video') ? 'video' : 'image';
-        const path = await uploadFile(file, { bucket: 'media', folder: `weddings/${weddingSlug}/galerie-invites` });
-        // Statut (« en attente » ou publié) et auteur sont fixés par le serveur.
-        const { error } = await db.from('media').insert({ wedding_id: weddingId, type, storage_path: path });
-        if (error) throw error;
-        ok++;
-        setUploading({ done: ok, total: files.length });
+        try {
+          await uploadOne(file);
+          ok++;
+          sentKeys.push(galleryFileKey(file));
+          setUploading({ done: ok, total: files.length });
+        } catch (e) {
+          failures.push({ name: file.name, message: sendErrorMessage(e) });
+        }
       }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Envoi impossible');
-    } finally {
       setUploading(null);
       if (photoInput.current) photoInput.current.value = '';
       if (videoInput.current) videoInput.current.value = '';
       if (galleryInput.current) galleryInput.current.value = '';
+      if (fromQueue) setQueue((current) => keepUnsentGalleryItems(current, sentKeys));
       if (ok > 0) {
         setSent((n) => n + ok);
         onSent?.();
       }
+      if (failures.length > 0) {
+        setError(files.length === 1 && !fromQueue ? failures[0].message : gallerySendFailureMessage(ok, failures));
+      }
+    } finally {
+      sending.current = false;
     }
+  }
+
+  async function send(files: File[]) {
+    if (files.length === 0) return;
+    const accepted: File[] = [];
+    const rejected: { name: string; message: string }[] = [];
+    for (const file of files) {
+      const sizeError = validateGalleryFile(file);
+      if (sizeError) rejected.push({ name: file.name, message: sizeError });
+      else accepted.push(file);
+    }
+    if (accepted.length === 0) {
+      setError(files.length === 1 ? rejected[0].message : gallerySendFailureMessage(0, rejected));
+      return;
+    }
+    await sendFiles(accepted, false);
+    if (rejected.length > 0) {
+      setError(gallerySendFailureMessage(accepted.length, rejected));
+    }
+  }
+
+  async function sendQueue() {
+    const ready = queue.filter((item) => !item.error).map((item) => item.file);
+    await sendFiles(ready, true);
+  }
+
+  function addFromGallery(files: File[]) {
+    if (files.length === 0) return;
+    setError('');
+    setQueue((current) => mergeGalleryQueue(current, files));
+  }
+
+  function removeFromQueue(file: File) {
+    const key = galleryFileKey(file);
+    setQueue((current) => current.filter((item) => galleryFileKey(item.file) !== key));
   }
 
   function openCamera() {
@@ -100,6 +161,7 @@ export default function GalleryUploadButton({
   }
 
   const busy = uploading !== null;
+  const readyCount = queue.filter((item) => !item.error).length;
   const pill = 'flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition disabled:opacity-60';
 
   return (
@@ -108,7 +170,17 @@ export default function GalleryUploadButton({
           n'ouvre la caméra que si « accept » ne contient qu'un seul type. */}
       <input ref={photoInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => send(Array.from(e.target.files ?? []))} />
       <input ref={videoInput} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => send(Array.from(e.target.files ?? []))} />
-      <input ref={galleryInput} type="file" accept="image/*,video/*" multiple className="hidden" onChange={(e) => send(Array.from(e.target.files ?? []))} />
+      <input
+        ref={galleryInput}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          addFromGallery(Array.from(e.target.files ?? []));
+          e.target.value = '';
+        }}
+      />
 
       <div className="flex flex-col items-stretch gap-2 sm:flex-row">
         <button type="button" onClick={openCamera} disabled={busy} className={`${pill} text-white hover:opacity-85`} style={{ backgroundColor: accent }}>
@@ -120,6 +192,49 @@ export default function GalleryUploadButton({
           Choisir dans la galerie
         </button>
       </div>
+
+      {!busy && queue.length > 0 && (
+        <div className="w-full max-w-sm rounded-2xl border border-borderlight bg-white p-3 text-left shadow-sm">
+          <p className="px-1 text-sm font-medium text-ink">{queue.length} médias prêts</p>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {queue.map((item) => (
+              <li key={galleryFileKey(item.file)} className="flex items-start gap-2 rounded-xl px-1 py-1">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm text-ink">{item.file.name}</p>
+                  {item.error && <p className="text-xs text-red-600">{item.error}</p>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeFromQueue(item.file)}
+                  className="rounded-full p-1 text-ink-secondary transition hover:bg-paper-warm"
+                  aria-label={`Retirer ${item.file.name}`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() => galleryInput.current?.click()}
+              className={`${pill} border hover:opacity-75`}
+              style={{ borderColor: accent, color: accent }}
+            >
+              Ajouter d'autres
+            </button>
+            <button
+              type="button"
+              onClick={() => sendQueue()}
+              disabled={readyCount === 0}
+              className={`${pill} text-white hover:opacity-85`}
+              style={{ backgroundColor: accent }}
+            >
+              Envoyer {readyCount} médias
+            </button>
+          </div>
+        </div>
+      )}
 
       {busy && (
         <p className="flex items-center gap-2 text-sm" style={{ color: accent }}>
