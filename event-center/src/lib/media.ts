@@ -30,6 +30,48 @@ export function validateGalleryFile(file: File): string | null {
   return null;
 }
 
+export type GalleryQueueItem = { file: File; error: string | null };
+
+/** Applique les plafonds galerie à chaque fichier, sans écarter le lot. */
+export function toGalleryQueueItems(files: File[]): GalleryQueueItem[] {
+  return files.map((file) => ({ file, error: validateGalleryFile(file) }));
+}
+
+export function galleryFileKey(file: File): string {
+  return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+/** Ajoute les fichiers nouveaux en fin de file ; un même nom+taille+date n'entre qu'une fois. */
+export function mergeGalleryQueue(current: GalleryQueueItem[], incoming: File[]): GalleryQueueItem[] {
+  const seen = new Set(current.map((item) => galleryFileKey(item.file)));
+  const next = [...current];
+  for (const item of toGalleryQueueItems(incoming)) {
+    const key = galleryFileKey(item.file);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    next.push(item);
+  }
+  return next;
+}
+
+/** Retire de la file les fichiers déjà envoyés ; les refusés et les échecs restent. */
+export function keepUnsentGalleryItems(queue: GalleryQueueItem[], sentKeys: string[]): GalleryQueueItem[] {
+  const sent = new Set(sentKeys);
+  return queue.filter((item) => !sent.has(galleryFileKey(item.file)));
+}
+
+export function gallerySendFailureMessage(
+  sentCount: number,
+  failures: { name: string; message: string }[],
+): string {
+  const details = failures.map((failure) => `« ${failure.name} » : ${failure.message}`).join(' ');
+  if (sentCount > 0) {
+    const label = sentCount > 1 ? `${sentCount} médias envoyés` : '1 média envoyé';
+    return `${label}. Échec : ${details}`;
+  }
+  return `Échec : ${details}`;
+}
+
 export const MAX_SPLASH_BYTES = 15 * 1024 * 1024; // 15 Mo
 export const MAX_SPLASH_SECONDS = 8;
 const SPLASH_TYPES = ['video/mp4', 'video/webm', 'image/gif', 'image/webp'];
